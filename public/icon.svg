@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#103240"/>
+  <!-- Open interlocking book / speech leaves representing bilingual dialogue -->
+  <path d="M124 180C124 158.91 141.09 142 162 142H214C237.196 142 256 160.804 256 184V352C256 334.327 241.673 320 224 320H148C134.745 320 124 309.255 124 296V180Z" fill="#F6F7F8"/>
+  <path d="M388 180C388 158.91 370.91 142 350 142H298C274.804 142 256 160.804 256 184V352C256 334.327 270.327 320 288 320H364C377.255 320 388 309.255 388 296V180Z" fill="#E3ECEA"/>
+  <!-- Accent nib / diacritic diamond linking both scripts -->
+  <path d="M256 96L282 122L256 148L230 122L256 96Z" fill="#C85A38"/>
+  <!-- Subtle script strokes -->
+  <path d="M158 202H220M158 238H206M158 274H192" stroke="#103240" stroke-width="14" stroke-linecap="round"/>
+  <path d="M292 202H354M306 238H354M320 274H354" stroke="#3F6F65" stroke-width="14" stroke-linecap="round"/>
+</svg>

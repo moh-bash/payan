@@ -1,0 +1,6 @@
+{
+  "name": "Bayān — Bilingual Arabic & English Studio",
+  "description": "An offline-first bilingual language learning platform teaching Arabic to non-native speakers and English to Arabic speakers, from absolute beginner to advanced proficiency.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1294 @@
+# MASTER PROMPT: Build a Premium Bilingual Language Learning Platform
+
+## 1. Project Overview
+
+Act as a senior product designer, language-learning specialist, UX architect, and expert frontend engineer.
+
+Build a complete, professional, modern, interactive language-learning platform that helps:
+
+1. Non-native Arabic speakers learn Arabic from absolute beginner level to advanced proficiency.
+2. Native Arabic speakers learn English from absolute beginner level to advanced proficiency.
+
+The platform must provide a structured educational experience, not simply a collection of vocabulary cards or translation tools.
+
+The learning experience should be progressive, engaging, visually rich, practical, and academically organized.
+
+**Core principle:** Every learner should be able to start from zero, understand what they are learning, practice it through different activities, receive feedback, and gradually develop reading, writing, listening, speaking, grammar, and vocabulary skills.
+
+## 2. Project Constraints
+
+- Frontend only.
+- No backend.
+- No external database.
+- No mandatory account or registration.
+- No authentication system.
+- Store all user progress and personal data locally on their device.
+- Support offline functionality wherever technically possible.
+- Allow optional AI integration using API keys provided by the user.
+- Use free or open-source services wherever practical.
+- No paid services should be mandatory.
+- Responsive across desktop, tablet, and mobile.
+- Design the architecture to support future expansion.
+
+The application must not depend on a remote server to preserve learning progress.
+
+## 3. Technology Stack
+
+Use modern, maintainable technologies:
+
+### Core
+- Next.js with App Router.
+- React.js.
+- TypeScript.
+- Tailwind CSS.
+- Modern component architecture.
+
+### Recommended Libraries
+- shadcn/ui for selected accessible UI primitives.
+- Lucide React for consistent icons.
+- Framer Motion or Motion for animations.
+- Zustand for global application state.
+- Dexie.js for IndexedDB management.
+- Zod for validation.
+- React Hook Form for settings and configuration forms.
+- Recharts for learning analytics and statistics.
+- next-intl or an equivalent localization solution.
+- Howler.js where additional audio control is required.
+
+Choose libraries based on actual needs. Avoid unnecessary dependencies.
+
+## 4. Product Identity and Visual Direction
+
+Create a distinctive brand identity suitable for a serious but enjoyable educational platform.
+
+Do not use the typical generic educational dashboard design.
+
+### Design philosophy
+
+The interface should feel:
+- Calm.
+- Premium.
+- Friendly.
+- Intelligent.
+- Modern.
+- Educational.
+- Approachable.
+- Visually memorable.
+
+Avoid excessive gradients, excessive rounded cards, crowded dashboards, childish illustrations, and generic AI-generated landing page layouts.
+
+### Visual identity
+
+Create:
+- A unique professional logo.
+- A recognizable brand symbol combining language, communication, or learning concepts.
+- A consistent color system.
+- A professional typography system supporting Arabic and English.
+- Custom illustrations and expressive visual elements.
+- A coherent icon system.
+- A consistent design language across every page.
+
+### Suggested color direction
+
+Explore a palette based on:
+- Deep navy or dark teal.
+- Warm ivory.
+- Muted sage.
+- Soft sky blue.
+- Warm orange or coral as an accent.
+- Neutral grays.
+
+Use colors thoughtfully and maintain sufficient contrast.
+
+### Typography
+
+Arabic:
+- IBM Plex Sans Arabic.
+- Noto Sans Arabic.
+- Or another high-quality Arabic font.
+
+English:
+- Inter.
+- Manrope.
+- Plus Jakarta Sans.
+
+Ensure Arabic typography supports proper shaping, diacritics, and line spacing.
+
+### Illustrations and imagery
+
+Use expressive illustrations, custom SVG artwork, and meaningful visual representations.
+
+Examples:
+- A person learning a new language.
+- A conversation between two people.
+- An illustrated alphabet.
+- A visual representation of vocabulary.
+- Objects and everyday situations.
+- Travel, food, shopping, work, and social situations.
+
+Do not rely exclusively on emojis.
+
+Use Lucide icons for interface controls and custom illustrations for educational content.
+
+## 5. Language Direction and User Onboarding
+
+The first experience should ask the learner which language they want to learn.
+
+Two primary learning paths:
+
+### Path A: Learn Arabic
+
+For people whose native language is not Arabic.
+
+- Interface language: English initially.
+- Learning language: Arabic.
+- Arabic text must include accurate diacritics wherever pedagogically appropriate.
+- Explain Arabic grammar in accessible English.
+- Support Modern Standard Arabic (MSA).
+- Teach Arabic letters, pronunciation, reading, writing, vocabulary, grammar, and conversation.
+
+### Path B: Learn English
+
+For native Arabic speakers.
+
+- Interface language: Arabic.
+- Learning language: English.
+- Explain grammar and vocabulary in Arabic.
+- Support English pronunciation, listening, reading, writing, and conversation.
+- Include Arabic explanations for difficult English concepts.
+
+Allow users to change their learning direction later without losing their progress.
+
+### Onboarding steps
+
+1. Welcome screen.
+2. Select native language.
+3. Select language to learn.
+4. Choose current knowledge level or take a placement test.
+5. Choose daily learning target.
+6. Select learning interests.
+7. Create a local learner profile.
+8. Generate an individualized learning path using the existing curriculum.
+
+The placement test must be optional. Users can always start from absolute beginner level.
+
+## 6. Complete Educational Curriculum
+
+The curriculum is one of the most important parts of the application.
+
+Do not build random lessons. Build a structured educational system with clear dependencies and progression.
+
+Use CEFR-inspired progression for English and an equivalent carefully designed progression for Arabic.
+
+### Learning levels
+
+| Level | Description |
+|---|---|
+| A0 | Absolute beginner |
+| A1 | Beginner |
+| A2 | Elementary |
+| B1 | Intermediate |
+| B2 | Upper intermediate |
+| C1 | Advanced |
+| C2 | Proficiency |
+
+For Arabic, adapt the content to the specific characteristics of the language rather than blindly copying English CEFR lesson structures.
+
+### Arabic curriculum
+
+**Stage 1: Arabic Alphabet**
+
+- Arabic alphabet.
+- Letter names.
+- Letter shapes.
+- Beginning, middle, and ending forms.
+- Connecting letters.
+- Short vowels: Fatha, Kasra, Damma.
+- Sukoon.
+- Shadda.
+- Tanween.
+- Long vowels.
+- Pronunciation and articulation.
+- Reading simple syllables.
+- Writing practice.
+
+**Stage 2: First Words**
+
+- Greetings.
+- Introductions.
+- Pronouns.
+- Numbers.
+- Colors.
+- Family.
+- Food.
+- Common objects.
+- Basic verbs.
+- Everyday expressions.
+
+**Stage 3: Basic Sentences**
+
+- Nominal sentences.
+- Verbal sentences.
+- Gender.
+- Singular and plural.
+- Definite and indefinite nouns.
+- Basic pronouns.
+- Demonstrative pronouns.
+- Basic prepositions.
+- Questions and answers.
+
+**Stage 4: Everyday Communication**
+
+- Introducing yourself.
+- Asking for directions.
+- Shopping.
+- Ordering food.
+- At home.
+- At work.
+- Transportation.
+- Travel.
+- Time and dates.
+- Everyday conversations.
+
+**Stage 5: Grammar and Reading**
+
+- Verb conjugation.
+- Past, present, and imperative.
+- Subject and predicate.
+- Adjectives.
+- Possessive constructions.
+- Object pronouns.
+- Sentence structure.
+- Reading short passages.
+- Comprehension exercises.
+
+**Stage 6: Intermediate Arabic**
+
+- More complex sentence structures.
+- Grammar foundations.
+- Connectors.
+- Common expressions.
+- Longer reading passages.
+- Writing paragraphs.
+- Listening comprehension.
+- Practical conversations.
+
+**Stage 7: Advanced Arabic**
+
+- Advanced grammar.
+- Rhetorical expressions.
+- Formal Arabic.
+- Articles and essays.
+- Professional vocabulary.
+- Complex reading comprehension.
+- Advanced writing and conversation.
+
+### English curriculum
+
+Build a similarly comprehensive English curriculum covering:
+
+- Alphabet and phonetics.
+- Letter sounds.
+- Basic vocabulary.
+- Greetings and introductions.
+- Pronouns.
+- Articles.
+- Nouns and verbs.
+- Adjectives and adverbs.
+- Sentence construction.
+- Present simple and continuous.
+- Past simple and continuous.
+- Future forms.
+- Questions and negatives.
+- Prepositions.
+- Modal verbs.
+- Comparatives and superlatives.
+- Perfect tenses.
+- Conditionals.
+- Passive voice.
+- Reported speech.
+- Phrasal verbs.
+- Idioms.
+- Reading comprehension.
+- Writing.
+- Listening.
+- Speaking.
+- Professional and academic English.
+
+Each level must contain units, lessons, activities, and assessments.
+
+## 7. Lesson Structure
+
+Every lesson must follow a consistent educational structure.
+
+A typical lesson:
+
+1. Learning objectives.
+2. Short introduction.
+3. Visual explanation.
+4. New vocabulary.
+5. Pronunciation.
+6. Grammar explanation when relevant.
+7. Practical examples.
+8. Guided exercises.
+9. Interactive challenge.
+10. Reading or listening activity.
+11. Final assessment.
+12. Lesson summary.
+13. Review recommendations.
+
+Every lesson should be focused and manageable.
+
+Do not overwhelm beginners with too much information in one screen.
+
+Use progressive disclosure to introduce difficult concepts gradually.
+
+## 8. Interactive Learning Activities
+
+Create a rich collection of reusable exercise components.
+
+Every exercise must provide immediate feedback and explanations.
+
+### Exercise types
+
+**A. Matching Words**
+
+Display two columns:
+
+- Words in the native language.
+- Corresponding words in the learning language.
+
+The learner connects the correct pairs using drag-and-drop or click-to-match interaction.
+
+**B. Multiple Choice**
+
+Select the correct translation, word, pronunciation, or grammar answer.
+
+**C. Fill in the Blanks**
+
+Complete missing words in sentences.
+
+**D. Sentence Construction**
+
+Arrange scrambled words into a correct sentence.
+
+**E. Image Vocabulary**
+
+Display an expressive image and ask the learner to identify the corresponding word.
+
+**F. Listen and Select**
+
+Play an audio recording and let the learner choose the word they hear.
+
+**G. Listen and Write**
+
+Listen to a word or sentence and type what was heard.
+
+**H. Word Translation**
+
+Translate a word or sentence between Arabic and English.
+
+**I. Grammar Challenges**
+
+Choose the correct grammatical structure.
+
+**J. Reading Comprehension**
+
+Read a short passage and answer questions.
+
+**K. Writing Exercises**
+
+Write words, sentences, and paragraphs with feedback.
+
+**L. Conversation Completion**
+
+Show a conversation with missing responses and ask the learner to complete it.
+
+**M. Pronunciation Practice**
+
+Allow the learner to listen to a native or high-quality synthesized voice and record their own pronunciation when microphone permissions are available.
+
+Each exercise must support:
+- Correct and incorrect answer states.
+- Explanations.
+- Progress indicators.
+- Scoring.
+- Retry functionality.
+- Accessibility.
+- Mobile interaction.
+
+## 9. Interactive Vocabulary System
+
+Build a complete vocabulary management experience.
+
+Every vocabulary item should support:
+
+- Learning-language word.
+- Native-language translation.
+- Pronunciation.
+- IPA where available.
+- Part of speech.
+- Example sentence.
+- Example translation.
+- Image or visual representation.
+- Audio playback.
+- Difficulty level.
+- Related vocabulary.
+- Favorite status.
+- Learning status.
+
+### Special feature: Click any word to translate
+
+This is a core platform feature.
+
+Whenever a user sees a word in a lesson, reading passage, conversation, or generated text:
+
+- Make the word interactive.
+- On click or tap, show a small translation popover.
+- Display its meaning.
+- Display pronunciation.
+- Display part of speech where available.
+- Provide audio playback.
+- Allow saving it to vocabulary.
+
+For Arabic, preserve diacritics when displaying words.
+
+For English, preserve capitalization and punctuation appropriately.
+
+When a sentence is clicked, allow translation of the entire sentence.
+
+Implement a reusable word-tokenization and annotation system.
+
+Do not break Arabic words incorrectly when processing punctuation or diacritics.
+
+## 10. Smart Vocabulary Review
+
+Implement a spaced repetition system.
+
+Use an established algorithm such as SM-2 or a carefully designed equivalent.
+
+Each saved word should have:
+- New.
+- Learning.
+- Reviewing.
+- Mastered.
+
+Allow the learner to review words through:
+- Flashcards.
+- Translation.
+- Listening.
+- Matching.
+- Sentence completion.
+- Image recognition.
+
+Track:
+- Last review date.
+- Review interval.
+- Difficulty.
+- Correct answers.
+- Incorrect answers.
+- Next review date.
+
+Provide a dedicated daily review session.
+
+## 11. Reading and Listening Center
+
+Create a dedicated area for developing reading and listening skills.
+
+### Reading
+
+Organize reading content by level and topic.
+
+Examples:
+- Introducing yourself.
+- Daily routines.
+- Family.
+- Food.
+- Travel.
+- Education.
+- Technology.
+- Culture.
+- Work.
+
+Each passage should include:
+- Title.
+- Level.
+- Reading time.
+- Audio playback.
+- Paragraph-by-paragraph layout.
+- Clickable words.
+- Translation.
+- Comprehension questions.
+- Vocabulary extraction.
+- Save and bookmark options.
+
+For Arabic reading materials:
+
+- Use correct spelling.
+- Include appropriate diacritics.
+- Pay special attention to grammatical correctness.
+- Avoid automatically removing diacritics.
+
+### Listening
+
+Create listening exercises with:
+
+- Short dialogues.
+- Everyday conversations.
+- Individual words.
+- Sentences.
+- Longer recordings.
+- Comprehension questions.
+- Repeat and slow playback controls.
+
+Support multiple voices where available.
+
+## 12. Conversation Learning
+
+Create a dedicated conversation section.
+
+This must not be a basic chat interface.
+
+Provide structured real-life conversation scenarios.
+
+Examples:
+- Meeting someone.
+- At a restaurant.
+- Shopping.
+- At an airport.
+- At a hotel.
+- At university.
+- At work.
+- Asking for help.
+- Making friends.
+
+Each scenario should include:
+
+1. Situation description.
+2. Learning objectives.
+3. Useful vocabulary.
+4. Example dialogue.
+5. Interactive role-play.
+6. Feedback and corrections.
+7. New vocabulary extraction.
+
+Allow the learner to select a character and participate in the conversation.
+
+Provide two modes:
+
+**Guided mode:** The learner receives hints and suggested responses.
+
+**Free mode:** The learner responds independently.
+
+Support both Arabic and English learning directions.
+
+## 13. AI Integration
+
+AI is optional, and the platform must remain fully functional without it.
+
+Allow users to configure their own AI provider and API key.
+
+### AI settings
+
+Create an AI configuration screen containing:
+
+- Provider selection.
+- API key input.
+- API endpoint where applicable.
+- Model selection where supported.
+- Test connection.
+- Enable/disable AI.
+- Remove credentials.
+- Clear usage information.
+
+Support providers through an adapter architecture.
+
+Potential integrations:
+- OpenAI-compatible APIs.
+- Google Gemini API.
+- Other providers with compatible interfaces.
+
+Do not hardcode a single provider.
+
+Do not assume all providers support identical request formats, models, or browser access.
+
+### Important API security requirements
+
+Because the project has no backend:
+
+- API requests are made directly from the browser.
+- Explain that user-provided API keys are exposed to the browser environment and the configured provider.
+- Never embed developer API keys in source code.
+- Do not persist API keys by default.
+- Use session storage by default.
+- Allow optional local persistence only after an explicit warning and user confirmation.
+- Never log API keys.
+- Provide a clear option to delete credentials.
+- Handle provider errors, rate limits, CORS failures, and unavailable models.
+
+Do not claim that client-side storage makes API keys completely secure.
+
+### AI-powered features
+
+**A. Generate Vocabulary Exercises**
+
+The user selects:
+- Topic.
+- Difficulty.
+- Number of words.
+- Learning language.
+- Exercise type.
+
+AI generates a set of words and translations.
+
+The application converts them into interactive exercises.
+
+Example:
+
+Generate 10 English words about food with Arabic translations, then create a matching challenge.
+
+**B. Generate Reading Passages**
+
+The user selects:
+- Language.
+- Topic.
+- Level.
+- Approximate length.
+- Vocabulary difficulty.
+- Grammar focus.
+
+AI generates a suitable passage.
+
+Provide:
+- Translation.
+- Vocabulary annotations.
+- Audio when available.
+- Comprehension questions.
+
+**C. AI Conversation Partner**
+
+Allow the user to practice conversations with an AI character.
+
+The AI should:
+- Respond naturally.
+- Adapt to the learner's level.
+- Avoid unnecessarily complicated language.
+- Correct mistakes gently.
+- Explain errors in the learner's native language.
+- Suggest more natural expressions.
+- Extract new vocabulary.
+- Maintain conversation context during the session.
+
+Include adjustable difficulty.
+
+**D. Grammar Assistant**
+
+Allow users to ask questions about Arabic or English grammar.
+
+Answers should include:
+- Simple explanations.
+- Examples.
+- Translations.
+- Exercises.
+- Common mistakes.
+
+For Arabic, emphasize correct grammar and accurate diacritics.
+
+**E. Writing Assistant**
+
+Allow learners to submit sentences and paragraphs.
+
+AI provides:
+- Corrected version.
+- Original mistakes.
+- Grammar explanations.
+- Vocabulary suggestions.
+- Better alternative expressions.
+
+**F. Personalized Exercises**
+
+Generate exercises based on:
+- Previous mistakes.
+- Weak vocabulary.
+- Current level.
+- Recently completed lessons.
+
+### AI accuracy requirements
+
+AI-generated educational material must not automatically be considered academically correct.
+
+Use structured response schemas and validate generated content using Zod.
+
+For Arabic content:
+- Request fully vocalized Arabic when appropriate.
+- Request grammatical explanations.
+- Preserve punctuation and diacritics.
+- Validate generated examples.
+- Avoid presenting uncertain generated content as authoritative.
+
+Maintain a distinction between verified curriculum content and AI-generated content.
+
+Allow users to report or correct problematic generated material locally.
+
+## 14. Translation and Pronunciation Providers
+
+Build a flexible provider system.
+
+Do not make the entire application dependent on one API.
+
+### Translation options
+
+Investigate and support suitable free services where available, such as:
+
+- LibreTranslate.
+- MyMemory Translation API.
+- Other open-source or freely accessible translation services.
+
+Provider requirements:
+- Clear error handling.
+- Request limits.
+- Configurable endpoints where applicable.
+- Fallback behavior.
+- No mandatory payment.
+- Respect service terms and privacy policies.
+
+Do not promise that a public API is permanently free or unrestricted.
+
+### Text-to-Speech
+
+Use browser-native SpeechSynthesis API as the first fallback.
+
+Support:
+- Arabic voices.
+- English voices.
+- Voice selection.
+- Playback speed.
+- Pause.
+- Resume.
+- Stop.
+
+Allow users to choose available system voices.
+
+Where suitable, support additional TTS providers such as:
+- Piper.
+- Hugging Face-hosted models when an appropriate API is available.
+- Other compatible open-source TTS solutions.
+
+Do not assume that a Hugging Face model automatically provides a free public inference endpoint.
+
+### Speech recognition
+
+Explore Web Speech API where browser support allows it.
+
+Provide:
+- Microphone permission handling.
+- Speech-to-text.
+- Recognition feedback.
+- A fallback when speech recognition is unsupported.
+
+Clearly distinguish pronunciation practice from professional pronunciation scoring. Do not pretend basic speech recognition is a reliable pronunciation assessment system.
+
+## 15. Local Storage and Offline Architecture
+
+All personal learning data must remain on the user's device.
+
+Use IndexedDB through Dexie.js as the primary storage solution.
+
+Use localStorage only for small preferences.
+
+### Store locally
+
+- User profile.
+- Learning language.
+- Native language.
+- Learning level.
+- Learning preferences.
+- Completed lessons.
+- Lesson progress.
+- Quiz results.
+- Scores.
+- Vocabulary.
+- Favorites.
+- Review schedules.
+- Reading history.
+- Listening history.
+- Conversation history.
+- AI-generated content.
+- Bookmarks.
+- Daily learning statistics.
+- Achievements.
+- Settings.
+
+### Data management
+
+Create a complete local data management section.
+
+Allow users to:
+- Export all data as JSON.
+- Import previously exported JSON.
+- Download learning progress.
+- Reset selected learning data.
+- Delete all application data.
+- View storage usage where supported.
+
+Validate imported files before replacing existing data.
+
+Provide clear confirmation dialogs for destructive actions.
+
+### Offline support
+
+Implement PWA functionality.
+
+Support:
+- Installable application.
+- Service worker.
+- App shell caching.
+- Offline access to previously cached lessons.
+- Local vocabulary review.
+- Local quizzes.
+- Previously saved reading materials.
+
+Clearly communicate which features require internet access.
+
+AI, remote translation, and remote TTS may require connectivity.
+
+Never silently erase local progress when offline.
+
+## 16. Dashboard and Learning Analytics
+
+Create a personalized dashboard.
+
+Display:
+
+- Welcome message.
+- Current learning language.
+- Current level.
+- Current learning path.
+- Continue learning button.
+- Daily learning goal.
+- Progress percentage.
+- Completed lessons.
+- Vocabulary learned.
+- Words due for review.
+- Learning streak.
+- Recent activity.
+- Weekly learning statistics.
+- Recommended next lesson.
+
+Use charts and meaningful visualizations without overcrowding the interface.
+
+Make the next learning action obvious.
+
+## 17. Gamification
+
+Add a sophisticated motivation system without making the platform feel childish.
+
+Include:
+
+- XP points.
+- Daily streaks.
+- Achievements.
+- Learning milestones.
+- Level completion.
+- Daily goals.
+- Weekly challenges.
+- Progress celebrations.
+- Optional learning reminders.
+
+Examples of achievements:
+- First lesson completed.
+- First 50 words learned.
+- Seven-day learning streak.
+- First reading passage completed.
+- First conversation completed.
+
+Use subtle animations and tasteful celebrations.
+
+Do not interrupt the educational experience with excessive reward popups.
+
+## 18. Main Pages and Navigation
+
+Build the following pages.
+
+### Public / Welcome
+- Landing page.
+- Platform introduction.
+- Language selection.
+- Features overview.
+- Learning methodology.
+- Start learning.
+
+### Learner Application
+- Dashboard.
+- Learning path.
+- Levels.
+- Units.
+- Lesson viewer.
+- Exercise center.
+- Vocabulary.
+- Daily review.
+- Reading center.
+- Listening center.
+- Conversation center.
+- AI tutor.
+- Progress and statistics.
+- Achievements.
+- Settings.
+- Data management.
+
+### Additional pages
+- Placement test.
+- Search.
+- Bookmarks.
+- Learning history.
+- Help and guidance.
+- About the platform.
+
+Use a clean, responsive sidebar or navigation system.
+
+On mobile, create a carefully designed navigation experience that does not feel like a compressed desktop layout.
+
+## 19. User Experience Requirements
+
+The entire experience should be exceptionally polished.
+
+Important details:
+
+- Smooth page transitions.
+- Meaningful hover states.
+- Subtle animations.
+- Clear feedback.
+- Loading skeletons.
+- Empty states.
+- Error states.
+- Success states.
+- Confirmation dialogs.
+- Toast notifications.
+- Keyboard accessibility.
+- Screen reader support.
+- Reduced motion support.
+- Consistent spacing.
+- Proper responsive behavior.
+
+### Lesson interface
+
+The lesson interface deserves special attention.
+
+It should include:
+- Clear lesson title.
+- Progress indicator.
+- Current exercise.
+- Main educational content.
+- Helpful illustrations.
+- Audio controls.
+- Translation popovers.
+- Continue button.
+- Exit confirmation.
+- Responsive layout.
+
+Avoid unnecessary distractions while the user is studying.
+
+## 20. Architecture and Code Quality
+
+Use a scalable and modular architecture.
+
+Suggested structure:
+
+src/
+  app/
+    (public)/
+    (learning)/
+      dashboard/
+      learning-path/
+      lessons/
+      vocabulary/
+      review/
+      reading/
+      listening/
+      conversations/
+      ai-tutor/
+      progress/
+      settings/
+
+  components/
+    ui/
+    layout/
+    navigation/
+    illustrations/
+    learning/
+    exercises/
+    vocabulary/
+    audio/
+    conversations/
+    analytics/
+
+  features/
+    onboarding/
+    curriculum/
+    lessons/
+    exercises/
+    vocabulary/
+    spaced-repetition/
+    reading/
+    listening/
+    conversations/
+    ai/
+    translation/
+    pronunciation/
+    analytics/
+
+  lib/
+    database/
+    storage/
+    ai/
+      providers/
+      prompts/
+      schemas/
+    translation/
+      providers/
+    audio/
+    speech/
+    validation/
+    utilities/
+
+  data/
+    curricula/
+      arabic/
+      english/
+    vocabulary/
+    exercises/
+    reading/
+    dialogues/
+
+  hooks/
+  stores/
+  types/
+  config/
+
+Adapt this structure when necessary.
+
+### Development principles
+
+- Strict TypeScript.
+- Reusable components.
+- Separation of concerns.
+- Strong typing.
+- Avoid duplicated logic.
+- Centralized error handling.
+- Consistent naming conventions.
+- No unnecessary client components.
+- Use server components where appropriate, without introducing a backend dependency.
+- Validate all external API responses.
+- Avoid large monolithic files.
+- Keep educational content separate from presentation components.
+
+## 21. Educational Content Quality
+
+This is a language-learning product, so content quality is critical.
+
+Do not fill the application with meaningless placeholder lessons.
+
+Create a meaningful initial curriculum for both learning directions.
+
+At minimum, implement:
+- Complete introductory alphabet lessons for Arabic.
+- Complete introductory alphabet and pronunciation lessons for English.
+- Several beginner vocabulary units.
+- Basic grammar lessons.
+- Practical dialogues.
+- Reading passages.
+- Listening exercises.
+- Different exercise types.
+- Placement assessment.
+
+Content must be structured as data, not hardcoded into individual React components.
+
+Provide a clear mechanism for adding new lessons and curriculum units.
+
+For Arabic:
+- Pay attention to hamza.
+- Distinguish similar letters.
+- Use correct diacritics.
+- Ensure grammatical agreement.
+- Explain formal Arabic structures clearly.
+
+For English:
+- Use natural contemporary English.
+- Explain pronunciation differences.
+- Distinguish spelling from pronunciation.
+- Avoid misleading literal translations.
+
+## 22. Performance and Testing
+
+Ensure:
+- Fast initial loading.
+- Lazy loading for heavy resources.
+- Optimized images.
+- Efficient IndexedDB queries.
+- Minimal unnecessary rerenders.
+- Stable animations.
+- Proper error boundaries.
+
+Implement tests for:
+- Local database operations.
+- Progress persistence.
+- Import and export.
+- Vocabulary matching.
+- Spaced repetition.
+- Lesson progression.
+- Translation popovers.
+- AI provider adapters.
+- Responsive layouts.
+
+Use Playwright for important end-to-end workflows.
+
+Test both Arabic RTL and English LTR layouts.
+
+## 23. Implementation Strategy
+
+Do not attempt to implement every feature in one massive component or a single unstructured operation.
+
+Work in clearly defined phases.
+
+### Phase 1: Foundation and Brand
+
+- Initialize Next.js.
+- Configure TypeScript and Tailwind.
+- Create the brand identity.
+- Define design tokens.
+- Build the application shell.
+- Create responsive navigation.
+- Implement language selection.
+- Implement RTL/LTR architecture.
+
+### Phase 2: Local Data Architecture
+
+- Configure IndexedDB.
+- Create Dexie schemas.
+- Implement repositories.
+- Implement local user profile.
+- Implement data persistence.
+- Implement import/export.
+
+### Phase 3: Curriculum
+
+- Define Arabic and English curriculum structures.
+- Create level and unit navigation.
+- Build lesson templates.
+- Add initial verified learning content.
+- Implement lesson progression.
+
+### Phase 4: Exercise Engine
+
+- Build reusable exercise components.
+- Implement matching.
+- Implement multiple choice.
+- Implement fill-in-the-blanks.
+- Implement sentence ordering.
+- Implement listening exercises.
+- Implement scoring and feedback.
+
+### Phase 5: Vocabulary and Review
+
+- Implement interactive word annotations.
+- Implement translation popovers.
+- Implement vocabulary saving.
+- Implement flashcards.
+- Implement spaced repetition.
+
+### Phase 6: Reading and Listening
+
+- Build reading center.
+- Build audio player.
+- Integrate TTS.
+- Implement comprehension activities.
+- Implement reading progress.
+
+### Phase 7: Conversations
+
+- Build scenario-based dialogues.
+- Implement guided conversations.
+- Implement role-play.
+- Implement conversation feedback.
+
+### Phase 8: AI Integration
+
+- Build provider configuration.
+- Implement API adapters.
+- Implement AI tutor.
+- Implement content generation.
+- Implement writing correction.
+- Implement AI conversation practice.
+
+### Phase 9: Dashboard and Gamification
+
+- Learning statistics.
+- Daily goals.
+- XP.
+- Streaks.
+- Achievements.
+- Personalized recommendations.
+
+### Phase 10: PWA and Final Polish
+
+- Offline caching.
+- Installability.
+- Accessibility.
+- Performance.
+- Responsive testing.
+- RTL/LTR testing.
+- Full workflow testing.
+
+After each phase, ensure that previously implemented features continue working.
+
+## 24. Final Quality Requirements
+
+The final product must not look like:
+- A generic admin dashboard.
+- A basic flashcard website.
+- A simple translation application.
+- A template with placeholder cards.
+- An ordinary AI chat wrapper.
+
+It should feel like a carefully designed commercial-quality language-learning product.
+
+Prioritize educational value, usability, visual consistency, and reliable local persistence.
+
+The platform must work without AI and without paid subscriptions.
+
+Every main navigation item must lead to a functional page.
+
+Every important button must perform its advertised action.
+
+Every learning activity must have real interactions and meaningful feedback.
+
+Never use fake statistics or pretend that an external API is connected when it is not.
+
+---
+
+# Final Instruction to the AI Development Agent
+
+Start by inspecting the existing repository and understanding its current structure.
+
+If no project exists, initialize it using the specified technology stack.
+
+Then implement the project systematically.
+
+Do not stop after creating a landing page or visual prototype.
+
+Build a working application with real navigation, functional lessons, interactive exercises, local persistence, and a meaningful initial curriculum in both languages.
+
+Make reasonable design and technical decisions independently.
+
+Do not ask unnecessary questions.
+
+When a feature depends on an external service, implement a provider abstraction and a graceful fallback instead of leaving a broken button.
+
+At the end of every implementation phase:
+1. Summarize what was implemented.
+2. List the files and modules created.
+3. Report tests performed.
+4. Report known limitations.
+5. Identify the next implementation phase.
+
+**The ultimate goal is to create a complete bilingual learning environment where an Arabic speaker can learn English and a non-Arabic speaker can learn Arabic, starting from absolute zero and progressing toward advanced communication skills, with all personal learning progress stored locally on their own device.**
