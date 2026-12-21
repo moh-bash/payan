@@ -1,15 +1,33 @@
 import React, { useMemo } from 'react';
 import { Badge, Card, PageHead, Panel, Progress, Stat } from '@insiyab/react';
-import { Award, BookOpen, CheckCircle2, GraduationCap, MessageSquare, Sparkles } from 'lucide-react';
+import {
+  AlertCircle,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  GraduationCap,
+  MessageSquare,
+  Sparkles,
+} from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { getInterfaceLocale, UI_COPY } from '../config/i18n';
-import { ALL_LESSONS } from '../data';
+import { getArabicLessons } from '../data';
+import {
+  analyzeExerciseAttempts,
+  MISTAKE_CATEGORY_LABELS,
+  SKILL_LABELS,
+} from '../lib/lessons/analytics';
+import { compareAssessments } from '../lib/assessment/ongoing';
+import { getDashboardLearningSummary } from '../lib/lessons/recommendations';
 import { formatLocalDate } from '../lib/utilities/tokenize';
 import { useAppStore } from '../stores/useAppStore';
 
 export const ProgressPage: React.FC = () => {
   const profile = useAppStore((s) => s.profile);
   const lessonProgress = useAppStore((s) => s.lessonProgress);
+  const lessonSessions = useAppStore((s) => s.lessonSessions);
+  const exerciseAttempts = useAppStore((s) => s.exerciseAttempts);
+  const assessmentHistory = useAppStore((s) => s.assessmentHistory);
   const vocabulary = useAppStore((s) => s.vocabulary);
   const readingHistory = useAppStore((s) => s.readingHistory);
   const conversationHistory = useAppStore((s) => s.conversationHistory);
@@ -20,7 +38,28 @@ export const ProgressPage: React.FC = () => {
   const copy = UI_COPY[uiLang];
   const locale = getInterfaceLocale(uiLang);
 
-  const completedLessons = Object.values(lessonProgress).filter((p) => p.completed).length;
+  const allLessons = useMemo(() => getArabicLessons(), []);
+
+  const summary = useMemo(
+    () =>
+      getDashboardLearningSummary({
+        lessons: allLessons,
+        lessonProgress,
+        lessonSessions,
+        exerciseAttempts,
+        vocabulary,
+        activityLogs,
+        profile,
+        uiLang,
+      }),
+    [allLessons, lessonProgress, lessonSessions, exerciseAttempts, vocabulary, activityLogs, profile, uiLang]
+  );
+
+  const analytics = useMemo(
+    () => analyzeExerciseAttempts(exerciseAttempts),
+    [exerciseAttempts]
+  );
+
   const masteredWords = vocabulary.filter((v) => v.status === 'mastered').length;
   const readingsDone = Object.values(readingHistory).filter((r) => r.completed).length;
   const convosDone = Object.values(conversationHistory).filter((c) => c.completed).length;
@@ -37,12 +76,39 @@ export const ProgressPage: React.FC = () => {
     return out;
   }, [activityLogs, locale]);
 
+  const statusLabel = (status: 'insufficient-data' | 'needs-practice' | 'developing' | 'strong') => {
+    switch (status) {
+      case 'strong':
+        return isAr ? 'أداء قوي' : 'Strong';
+      case 'developing':
+        return isAr ? 'قيد التطوّر' : 'Developing';
+      case 'needs-practice':
+        return isAr ? 'يحتاج تدريباً' : 'Needs practice';
+      case 'insufficient-data':
+      default:
+        return isAr ? 'بيانات غير كافية' : 'Gathering data';
+    }
+  };
+
+  const statusTone = (status: 'insufficient-data' | 'needs-practice' | 'developing' | 'strong') => {
+    switch (status) {
+      case 'strong':
+        return 'ok' as const;
+      case 'developing':
+        return 'info' as const;
+      case 'needs-practice':
+        return 'warn' as const;
+      default:
+        return 'mute' as const;
+    }
+  };
+
   const achievements = [
     {
       id: 'first-lesson',
       title: isAr ? 'الدرس الأول' : 'First Lesson',
       desc: isAr ? 'أكمل أول درس عربي منظم' : 'Complete your first Arabic lesson',
-      progress: completedLessons,
+      progress: summary.completedCount,
       target: 1,
     },
     {
@@ -91,9 +157,20 @@ export const ProgressPage: React.FC = () => {
         />
         <Stat
           label={isAr ? 'الدروس المكتملة' : 'Lessons done'}
-          value={`${completedLessons} / ${ALL_LESSONS.length}`}
+          value={`${summary.completedCount} / ${summary.totalLessons}`}
           icon={<GraduationCap className="w-4 h-4" />}
-          tone={completedLessons > 0 ? 'info' : 'mute'}
+          tone={summary.completedCount > 0 ? 'info' : 'mute'}
+          hint={
+            summary.needsReviewCount > 0
+              ? isAr
+                ? `${summary.needsReviewCount} تحتاج مراجعة`
+                : `${summary.needsReviewCount} need review`
+              : summary.inProgressCount > 0
+                ? isAr
+                  ? `${summary.inProgressCount} قيد التقدّم`
+                  : `${summary.inProgressCount} in progress`
+                : undefined
+          }
         />
         <Stat
           label={isAr ? 'كلمات متقنة' : 'Mastered words'}
@@ -109,12 +186,120 @@ export const ProgressPage: React.FC = () => {
         />
       </div>
 
+      {/* Real Skills & Mistake Breakdown */}
+      <div className="grid lg:grid-cols-2 gap-6">
+        <Panel
+          title={isAr ? 'تقدّم المهارات (حسب المحاولات)' : 'Skill accuracy'}
+          actions={
+            analytics.overallAccuracy !== null ? (
+              <Badge tone="info">
+                {analytics.correctAttempts}/{analytics.totalAttempts} ({analytics.overallAccuracy}%)
+              </Badge>
+            ) : undefined
+          }
+        >
+          {analytics.skills.length === 0 ? (
+            <p className="text-sm text-[var(--ink-muted)]">
+              {isAr
+                ? 'أجب عن تمارين الدروس لتظهر دقتك حسب كل مهارة عربية.'
+                : 'Complete lesson exercises to see honest accuracy across Arabic skills.'}
+            </p>
+          ) : (
+            <div className="space-y-3.5">
+              {analytics.skills.map((skill) => (
+                <div key={skill.skill} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--ink)]">
+                      {SKILL_LABELS[skill.skill][uiLang] || SKILL_LABELS[skill.skill].en}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-data text-[var(--ink-muted)]">
+                        {skill.correct}/{skill.attempts} ({skill.accuracy}%)
+                      </span>
+                      <Badge tone={statusTone(skill.status)}>{statusLabel(skill.status)}</Badge>
+                    </div>
+                  </div>
+                  <Progress
+                    value={skill.accuracy}
+                    size="sm"
+                    tone={
+                      skill.status === 'strong'
+                        ? 'ok'
+                        : skill.status === 'needs-practice'
+                          ? 'warn'
+                          : undefined
+                    }
+                  />
+                </div>
+              ))}
+              <p className="text-[11px] text-[var(--ink-muted)] pt-1">
+                {isAr
+                  ? 'لا يُصنَّف أي مجال كـ "أداء قوي" قبل إكمال 3 محاولات على الأقل بنسبة 80% أو أكثر.'
+                  : 'A skill is only marked "Strong" after at least 3 attempts at 80% accuracy or higher.'}
+              </p>
+            </div>
+          )}
+        </Panel>
+
+        <Panel title={isAr ? 'أنماط الأخطاء المتكررة' : 'Mistake patterns to watch'}>
+          {analytics.mistakePatterns.length === 0 ? (
+            <p className="text-sm text-[var(--ink-muted)]">
+              {analytics.totalAttempts === 0
+                ? isAr
+                  ? 'لم تُسجَّل أي محاولات بعد.'
+                  : 'No exercise attempts recorded yet.'
+                : isAr
+                  ? 'لا توجد أخطاء متكررة مسجلة حالياً — استمر في التدريب!'
+                  : 'No recurring mistakes recorded yet — keep practicing.'}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {analytics.mistakePatterns.map((pattern) => (
+                <div
+                  key={pattern.category}
+                  className="rounded-lg border border-[var(--border)] bg-[var(--canvas)] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertCircle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[var(--ink)] truncate">
+                        {MISTAKE_CATEGORY_LABELS[pattern.category][uiLang] ||
+                          MISTAKE_CATEGORY_LABELS[pattern.category].en}
+                      </p>
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        {isAr
+                          ? `في ${pattern.affectedLessonIds.length} درس`
+                          : `Across ${pattern.affectedLessonIds.length} lesson(s)`}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone="warn">
+                    {pattern.count} {isAr ? 'خطأ' : pattern.count === 1 ? 'miss' : 'misses'}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
       <Panel title={isAr ? 'النقاط المكتسبة خلال آخر 7 أيام' : 'XP earned over the last 7 days'}>
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weeklyData}>
-              <XAxis dataKey="day" tick={{ fontSize: 12, fill: 'var(--ink-muted)' }} axisLine={false} tickLine={false} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--ink-muted)' }} axisLine={false} tickLine={false} width={32} />
+              <XAxis
+                dataKey="day"
+                tick={{ fontSize: 12, fill: 'var(--ink-muted)' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fontSize: 12, fill: 'var(--ink-muted)' }}
+                axisLine={false}
+                tickLine={false}
+                width={32}
+              />
               <Tooltip
                 cursor={{ fill: 'var(--surface-subtle)' }}
                 contentStyle={{
@@ -129,6 +314,33 @@ export const ProgressPage: React.FC = () => {
           </ResponsiveContainer>
         </div>
       </Panel>
+
+      {assessmentHistory.length > 0 && (
+        <Panel title={isAr ? 'سجل اختبارات تحديد المستوى' : 'Assessment history'}>
+          <div className="space-y-2.5">
+            {assessmentHistory.length >= 2 && (
+              <p className="text-xs text-[var(--ink-secondary)]">
+                {compareAssessments(assessmentHistory[1], assessmentHistory[0]).summary}
+              </p>
+            )}
+            <div className="divide-y divide-[var(--line)]">
+              {assessmentHistory.slice(0, 5).map((rec) => (
+                <div key={rec.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="brand">{rec.estimatedLevel}</Badge>
+                    <span className="font-medium text-[var(--ink)]">{rec.type}</span>
+                    <span className="text-[var(--ink-muted)] tabular-nums">{rec.date}</span>
+                  </div>
+                  <div className="text-[var(--ink-secondary)] tabular-nums">
+                    {rec.overallAccuracyPct !== null ? `${rec.overallAccuracyPct}% · ` : ''}
+                    {rec.coveragePct}% {isAr ? 'تغطية' : 'coverage'} · {rec.confidence}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      )}
 
       <Panel title={isAr ? 'الإنجازات' : 'Achievements'}>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">

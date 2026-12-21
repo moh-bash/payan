@@ -1,9 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type {
   ActivityLog,
+  AssessmentHistoryRecord,
+  ExerciseAttemptRecord,
   GeneratedAIItem,
   LegacyArchiveRecord,
   LessonProgress,
+  LessonSession,
   UserProfile,
   VocabItem,
 } from '../../types';
@@ -62,6 +65,9 @@ export class BayanDatabase extends Dexie {
   conversationHistory!: EntityTable<ConversationHistoryRecord, 'id'>;
   aiContent!: EntityTable<GeneratedAIItem, 'id'>;
   legacyArchive!: EntityTable<LegacyArchiveRecord, 'id'>;
+  lessonSessions!: EntityTable<LessonSession, 'lessonId'>;
+  exerciseAttempts!: EntityTable<ExerciseAttemptRecord, 'id'>;
+  assessmentHistory!: EntityTable<AssessmentHistoryRecord, 'id'>;
 
   constructor(name = 'bayan_language_studio_db') {
     super(name);
@@ -185,6 +191,39 @@ export class BayanDatabase extends Dexie {
           await archiveTable.bulkPut(recordsToArchive);
         }
       });
+
+    // v3: Persistent lesson sessions & structured exercise attempt/mistake analytics
+    this.version(3).stores({
+      profile: 'id',
+      lessonProgress: 'lessonId, completed, lastCompletedAt',
+      vocabulary: 'id, level, status, favorite, nextReviewDate, topic, word',
+      activityLogs: '++id, date, kind, timestamp',
+      bookmarks: 'id, kind, refId',
+      readingHistory: 'id, completed, lastReadAt',
+      listeningHistory: 'id, completed, lastListenedAt',
+      conversationHistory: 'id, completed, lastPracticedAt',
+      aiContent: 'id, kind, createdAt',
+      legacyArchive: 'id, kind, originalId, archivedAt',
+      lessonSessions: 'lessonId, completionStatus, lastActivityAt',
+      exerciseAttempts: '++id, lessonId, exerciseId, skill, exerciseType, isCorrect, timestamp',
+    });
+
+    // v4: Additive assessmentHistory table for adaptive placement & ongoing assessments
+    this.version(4).stores({
+      profile: 'id',
+      lessonProgress: 'lessonId, completed, lastCompletedAt',
+      vocabulary: 'id, level, status, favorite, nextReviewDate, topic, word',
+      activityLogs: '++id, date, kind, timestamp',
+      bookmarks: 'id, kind, refId',
+      readingHistory: 'id, completed, lastReadAt',
+      listeningHistory: 'id, completed, lastListenedAt',
+      conversationHistory: 'id, completed, lastPracticedAt',
+      aiContent: 'id, kind, createdAt',
+      legacyArchive: 'id, kind, originalId, archivedAt',
+      lessonSessions: 'lessonId, completionStatus, lastActivityAt',
+      exerciseAttempts: '++id, lessonId, exerciseId, skill, exerciseType, isCorrect, timestamp',
+      assessmentHistory: 'id, date, type, completedAt, estimatedLevel',
+    });
   }
 }
 
@@ -211,12 +250,15 @@ export function getAllDatabaseTables(targetDb: BayanDatabase = db) {
     targetDb.conversationHistory,
     targetDb.aiContent,
     targetDb.legacyArchive,
+    targetDb.lessonSessions,
+    targetDb.exerciseAttempts,
+    targetDb.assessmentHistory,
   ];
 }
 
 export async function exportAllDataAsJson(targetDb: BayanDatabase = db): Promise<string> {
   const payload = await targetDb.transaction('r', getAllDatabaseTables(targetDb), async () => ({
-    schemaVersion: 2,
+    schemaVersion: 4,
     exportedAt: new Date().toISOString(),
     app: 'bayan-language-studio' as const,
     profile: await targetDb.profile.toArray(),
@@ -229,6 +271,9 @@ export async function exportAllDataAsJson(targetDb: BayanDatabase = db): Promise
     conversationHistory: await targetDb.conversationHistory.toArray(),
     aiContent: await targetDb.aiContent.toArray(),
     legacyArchive: await targetDb.legacyArchive.toArray(),
+    lessonSessions: await targetDb.lessonSessions.toArray(),
+    exerciseAttempts: await targetDb.exerciseAttempts.toArray(),
+    assessmentHistory: await targetDb.assessmentHistory.toArray(),
   }));
   return JSON.stringify(payload, null, 2);
 }
@@ -260,6 +305,9 @@ export async function clearAllLocalData(targetDb: BayanDatabase = db): Promise<v
     await targetDb.conversationHistory.clear();
     await targetDb.aiContent.clear();
     await targetDb.legacyArchive.clear();
+    await targetDb.lessonSessions.clear();
+    await targetDb.exerciseAttempts.clear();
+    await targetDb.assessmentHistory.clear();
   });
   if (typeof sessionStorage !== 'undefined') {
     sessionStorage.removeItem('bayan_ai_key');

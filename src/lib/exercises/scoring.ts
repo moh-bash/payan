@@ -1,4 +1,15 @@
 import { normalizeForMatch } from '../utilities/tokenize';
+export {
+  buildWrongAnswerReason,
+  evaluateTextAnswer,
+  getExerciseCorrectDisplay,
+  getMatchNotice,
+  inferExerciseSkill,
+  inferMistakeCategory,
+  levenshteinDistance,
+  type AnswerMatchKind,
+  type TextAnswerEvaluation,
+} from '../lessons/scoring';
 
 /**
  * Checks free-text exercise answers while preventing empty normalized strings

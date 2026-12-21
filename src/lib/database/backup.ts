@@ -3,7 +3,7 @@ import { ExportPayloadSchema, type ExportPayload } from '../validation/schemas';
 import { db, getAllDatabaseTables, isQuotaExceededError, type BayanDatabase } from './db';
 import { partitionLegacyDataset } from './migration';
 
-export const BACKUP_SCHEMA_VERSION = 2;
+export const BACKUP_SCHEMA_VERSION = 4;
 
 export type BackupTableKey =
   | 'profile'
@@ -15,7 +15,10 @@ export type BackupTableKey =
   | 'listeningHistory'
   | 'conversationHistory'
   | 'aiContent'
-  | 'legacyArchive';
+  | 'legacyArchive'
+  | 'lessonSessions'
+  | 'exerciseAttempts'
+  | 'assessmentHistory';
 
 export const BACKUP_TABLE_KEYS: BackupTableKey[] = [
   'profile',
@@ -28,6 +31,9 @@ export const BACKUP_TABLE_KEYS: BackupTableKey[] = [
   'conversationHistory',
   'aiContent',
   'legacyArchive',
+  'lessonSessions',
+  'exerciseAttempts',
+  'assessmentHistory',
 ];
 
 export interface TableCountSummary {
@@ -90,6 +96,16 @@ function activityLogFingerprint(log: {
   return `${log.date}|${log.timestamp}|${log.kind}|${log.title}|${log.xpEarned}`;
 }
 
+function exerciseAttemptFingerprint(attempt: {
+  lessonId: string;
+  attemptNumber: number;
+  exerciseId: string;
+  timestamp: string;
+  isCorrect: boolean;
+}): string {
+  return `${attempt.lessonId}|${attempt.attemptNumber}|${attempt.exerciseId}|${attempt.timestamp}|${attempt.isCorrect}`;
+}
+
 export function parseBackupPayload(
   rawJson: string
 ):
@@ -125,7 +141,10 @@ export function parseBackupPayload(
   }
 
   const data = parsed.data;
-  const previousArchiveCount = data.schemaVersion === 2 ? data.legacyArchive.length : 0;
+  const previousArchiveCount =
+    data.schemaVersion === 2 || data.schemaVersion === 3 || data.schemaVersion === 4
+      ? data.legacyArchive.length
+      : 0;
   const partitioned = partitionLegacyDataset({
     profile: data.profile,
     lessonProgress: data.lessonProgress,
@@ -135,11 +154,14 @@ export function parseBackupPayload(
     listeningHistory: data.listeningHistory,
     conversationHistory: data.conversationHistory,
     aiContent: data.aiContent,
-    legacyArchive: data.schemaVersion === 2 ? data.legacyArchive : [],
+    legacyArchive:
+      data.schemaVersion === 2 || data.schemaVersion === 3 || data.schemaVersion === 4
+        ? data.legacyArchive
+        : [],
   });
 
   const migratedPayload: ExportPayload = {
-    schemaVersion: 2,
+    schemaVersion: 4,
     exportedAt: data.exportedAt,
     app: 'bayan-language-studio',
     profile: partitioned.profiles,
@@ -152,12 +174,15 @@ export function parseBackupPayload(
     conversationHistory: partitioned.conversationHistory,
     aiContent: partitioned.aiContent,
     legacyArchive: partitioned.archived,
+    lessonSessions: data.schemaVersion === 3 || data.schemaVersion === 4 ? data.lessonSessions : [],
+    exerciseAttempts: data.schemaVersion === 3 || data.schemaVersion === 4 ? data.exerciseAttempts : [],
+    assessmentHistory: data.schemaVersion === 4 ? data.assessmentHistory : [],
   };
 
   return {
     ok: true,
     payload: migratedPayload,
-    migratedFromVersion: data.schemaVersion === 1 ? 1 : undefined,
+    migratedFromVersion: data.schemaVersion < 4 ? data.schemaVersion : undefined,
     archivedDuringMigration: Math.max(0, partitioned.archived.length - previousArchiveCount),
   };
 }
@@ -182,6 +207,9 @@ export async function previewBackupImport(
     existingConvo,
     existingAI,
     existingArchive,
+    existingSessions,
+    existingAttempts,
+    existingAssessments,
   ] = await targetDb.transaction('r', getAllDatabaseTables(targetDb), () =>
     Promise.all([
       targetDb.profile.toArray(),
@@ -194,6 +222,9 @@ export async function previewBackupImport(
       targetDb.conversationHistory.toArray(),
       targetDb.aiContent.toArray(),
       targetDb.legacyArchive.toArray(),
+      targetDb.lessonSessions.toArray(),
+      targetDb.exerciseAttempts.toArray(),
+      targetDb.assessmentHistory.toArray(),
     ])
   );
 
@@ -208,6 +239,9 @@ export async function previewBackupImport(
   const convoIds = new Set(existingConvo.map((c) => c.id));
   const aiIds = new Set(existingAI.map((a) => a.id));
   const archiveIds = new Set(existingArchive.map((a) => a.id));
+  const sessionIds = new Set(existingSessions.map((s) => s.lessonId));
+  const attemptFingerprints = new Set(existingAttempts.map(exerciseAttemptFingerprint));
+  const assessmentIds = new Set(existingAssessments.map((a) => a.id));
 
   const tables: Record<BackupTableKey, TableCountSummary> = {
     profile: {
@@ -262,6 +296,23 @@ export async function previewBackupImport(
       existing: existingArchive.length,
       duplicates: payload.legacyArchive.filter((a) => archiveIds.has(a.id)).length,
     },
+    lessonSessions: {
+      incoming: payload.lessonSessions.length,
+      existing: existingSessions.length,
+      duplicates: payload.lessonSessions.filter((s) => sessionIds.has(s.lessonId)).length,
+    },
+    exerciseAttempts: {
+      incoming: payload.exerciseAttempts.length,
+      existing: existingAttempts.length,
+      duplicates: payload.exerciseAttempts.filter((a) =>
+        attemptFingerprints.has(exerciseAttemptFingerprint(a))
+      ).length,
+    },
+    assessmentHistory: {
+      incoming: payload.assessmentHistory.length,
+      existing: existingAssessments.length,
+      duplicates: payload.assessmentHistory.filter((a) => assessmentIds.has(a.id)).length,
+    },
   };
 
   const totalIncoming = BACKUP_TABLE_KEYS.reduce((s, k) => s + tables[k].incoming, 0);
@@ -285,9 +336,9 @@ function emptyTableResult(): TableImportResult {
 }
 
 /**
- * Atomically imports all 10 tables into IndexedDB (including legacyArchive).
- * Legacy v1 backups containing retired English-track (`ar-to-en`) items are
- * migrated safely and archived explicitly with zero silent data loss.
+ * Atomically imports all 12 tables into IndexedDB (including legacyArchive,
+ * lessonSessions, and exerciseAttempts).
+ * Legacy v1/v2 backups are migrated safely with zero silent data loss.
  */
 export async function importBackupData(
   rawJson: string,
@@ -311,6 +362,9 @@ export async function importBackupData(
     conversationHistory: emptyTableResult(),
     aiContent: emptyTableResult(),
     legacyArchive: emptyTableResult(),
+    lessonSessions: emptyTableResult(),
+    exerciseAttempts: emptyTableResult(),
+    assessmentHistory: emptyTableResult(),
   };
 
   try {
@@ -327,6 +381,9 @@ export async function importBackupData(
           targetDb.conversationHistory.clear(),
           targetDb.aiContent.clear(),
           targetDb.legacyArchive.clear(),
+          targetDb.lessonSessions.clear(),
+          targetDb.exerciseAttempts.clear(),
+          targetDb.assessmentHistory.clear(),
         ]);
 
         if (payload.profile.length) {
@@ -392,6 +449,30 @@ export async function importBackupData(
           await targetDb.legacyArchive.bulkPut(payload.legacyArchive);
           results.legacyArchive.inserted = payload.legacyArchive.length;
         }
+        if (payload.lessonSessions.length) {
+          await targetDb.lessonSessions.bulkPut(payload.lessonSessions);
+          results.lessonSessions.inserted = payload.lessonSessions.length;
+        }
+        if (payload.exerciseAttempts.length) {
+          const seenAttempts = new Set<string>();
+          const cleanAttempts = [];
+          for (const att of payload.exerciseAttempts) {
+            const fp = exerciseAttemptFingerprint(att);
+            if (seenAttempts.has(fp)) {
+              results.exerciseAttempts.skippedDuplicates += 1;
+              continue;
+            }
+            seenAttempts.add(fp);
+            const { id: _dropId, ...withoutId } = att;
+            cleanAttempts.push(withoutId);
+          }
+          await targetDb.exerciseAttempts.bulkAdd(cleanAttempts);
+          results.exerciseAttempts.inserted = cleanAttempts.length;
+        }
+        if (payload.assessmentHistory.length) {
+          await targetDb.assessmentHistory.bulkPut(payload.assessmentHistory);
+          results.assessmentHistory.inserted = payload.assessmentHistory.length;
+        }
         return;
       }
 
@@ -432,6 +513,24 @@ export async function importBackupData(
                 ? incoming.lastCompletedAt
                 : existing.lastCompletedAt,
             timeSpentSeconds: Math.max(existing.timeSpentSeconds, incoming.timeSpentSeconds),
+            lastScore:
+              (incoming.lastAttemptAt ?? incoming.lastCompletedAt ?? '') >
+              (existing.lastAttemptAt ?? existing.lastCompletedAt ?? '')
+                ? incoming.lastScore ?? existing.lastScore
+                : existing.lastScore ?? incoming.lastScore,
+            lastAttemptAt:
+              (incoming.lastAttemptAt ?? '') > (existing.lastAttemptAt ?? '')
+                ? incoming.lastAttemptAt
+                : existing.lastAttemptAt,
+            needsReview:
+              (incoming.lastAttemptAt ?? incoming.lastCompletedAt ?? '') >
+              (existing.lastAttemptAt ?? existing.lastCompletedAt ?? '')
+                ? incoming.needsReview ?? existing.needsReview
+                : existing.needsReview ?? incoming.needsReview,
+            xpAwardedTotal: Math.max(existing.xpAwardedTotal ?? 0, incoming.xpAwardedTotal ?? 0) || undefined,
+            rewardedAttemptIds: Array.from(
+              new Set([...(existing.rewardedAttemptIds ?? []), ...(incoming.rewardedAttemptIds ?? [])])
+            ),
           });
           results.lessonProgress.updated += 1;
         }
@@ -555,6 +654,54 @@ export async function importBackupData(
         } else {
           await targetDb.legacyArchive.put(incoming);
           results.legacyArchive.inserted += 1;
+        }
+      }
+
+      // 11. Lesson Sessions (keep newer lastActivityAt or higher currentAttempt)
+      for (const incoming of payload.lessonSessions) {
+        const existing = await targetDb.lessonSessions.get(incoming.lessonId);
+        if (!existing) {
+          await targetDb.lessonSessions.put(incoming);
+          results.lessonSessions.inserted += 1;
+        } else if (
+          incoming.currentAttempt > existing.currentAttempt ||
+          (incoming.currentAttempt === existing.currentAttempt &&
+            incoming.lastActivityAt > existing.lastActivityAt)
+        ) {
+          await targetDb.lessonSessions.put(incoming);
+          results.lessonSessions.updated += 1;
+        } else {
+          results.lessonSessions.skippedDuplicates += 1;
+        }
+      }
+
+      // 12. Exercise Attempts (deduplicate by stable fingerprint)
+      const existingAttempts = await targetDb.exerciseAttempts.toArray();
+      const attemptFps = new Set(existingAttempts.map(exerciseAttemptFingerprint));
+      const newAttempts = [];
+      for (const incoming of payload.exerciseAttempts) {
+        const fp = exerciseAttemptFingerprint(incoming);
+        if (attemptFps.has(fp)) {
+          results.exerciseAttempts.skippedDuplicates += 1;
+          continue;
+        }
+        attemptFps.add(fp);
+        const { id: _dropId, ...withoutId } = incoming;
+        newAttempts.push(withoutId);
+      }
+      if (newAttempts.length) {
+        await targetDb.exerciseAttempts.bulkAdd(newAttempts);
+        results.exerciseAttempts.inserted = newAttempts.length;
+      }
+
+      // 13. Assessment History (deduplicate by id)
+      for (const incoming of payload.assessmentHistory) {
+        const existing = await targetDb.assessmentHistory.get(incoming.id);
+        if (existing) {
+          results.assessmentHistory.skippedDuplicates += 1;
+        } else {
+          await targetDb.assessmentHistory.put(incoming);
+          results.assessmentHistory.inserted += 1;
         }
       }
     });

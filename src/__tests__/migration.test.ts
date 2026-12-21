@@ -355,4 +355,63 @@ describe('Phase 1 Arabic-only migration & zero silent data loss', () => {
 
     v2.close();
   });
+
+  it('upgrades a Dexie v2 database to v3 preserving existing records and initializing session/attempt stores', async () => {
+    const dbName = trackDbName('bayan_v2_to_v3');
+
+    const v2 = new Dexie(dbName);
+    v2.version(2).stores({
+      profile: 'id',
+      lessonProgress: 'lessonId, completed',
+      vocabulary: 'id, targetLanguage, status, nextReviewDate, topic, word',
+      activityLogs: '++id, date, kind, timestamp',
+      bookmarks: 'id, kind, refId',
+      readingHistory: 'id, completed',
+      listeningHistory: 'id, completed',
+      conversationHistory: 'id, completed',
+      aiContent: 'id, kind, targetLanguage, createdAt',
+      legacyArchive: 'id, kind, originalId, archivedAt',
+    });
+    await v2.open();
+    await v2.table('lessonProgress').put({
+      lessonId: 'ar-l1',
+      completed: true,
+      bestScore: 88,
+      attempts: 1,
+      timeSpentSeconds: 300,
+    });
+    await v2.table('legacyArchive').put({
+      id: 'vocabulary:en-old',
+      kind: 'vocabulary',
+      originalId: 'en-old',
+      reason: 'english-learning-track-retired',
+      archivedAt: '2026-12-20T00:00:00.000Z',
+      payload: { word: 'hello' },
+    });
+    v2.close();
+
+    const v3 = new BayanDatabase(dbName);
+    await v3.open();
+
+    expect((await v3.lessonProgress.get('ar-l1'))?.bestScore).toBe(88);
+    expect(await v3.legacyArchive.count()).toBe(1);
+    expect(await v3.lessonSessions.count()).toBe(0);
+    expect(await v3.exerciseAttempts.count()).toBe(0);
+
+    await v3.lessonSessions.put({
+      lessonId: 'ar-l2',
+      currentStepIndex: 1,
+      completedSectionIds: ['s1'],
+      exerciseAnswers: {},
+      exerciseResults: {},
+      startedAt: '2026-12-21T00:00:00.000Z',
+      lastActivityAt: '2026-12-21T00:01:00.000Z',
+      timeSpentSeconds: 45,
+      completionStatus: 'in-progress',
+      currentAttempt: 1,
+    });
+    expect((await v3.lessonSessions.get('ar-l2'))?.currentStepIndex).toBe(1);
+
+    v3.close();
+  });
 });

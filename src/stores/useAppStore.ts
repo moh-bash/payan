@@ -9,13 +9,18 @@ import {
 } from '../lib/database/db';
 import { calculateNextReview, type ReviewQuality } from '../lib/spaced-repetition/sm2';
 import { formatLocalDate, normalizeForMatch } from '../lib/utilities/tokenize';
+import { toAssessmentHistoryRecord } from '../lib/assessment/ongoing';
 import {
   TARGET_LANGUAGE,
   type ActivityLog,
   type AIProviderConfig,
+  type AssessmentHistoryRecord,
+  type AssessmentResult,
+  type ExerciseAttemptRecord,
   type GeneratedAIItem,
   type LegacyArchiveRecord,
   type LessonProgress,
+  type LessonSession,
   type LevelCode,
   type RouteId,
   type ThemeMode,
@@ -24,6 +29,43 @@ import {
   type UserProfile,
   type VocabItem,
 } from '../types';
+
+export interface CompleteLessonInput {
+  lessonId: string;
+  title: string;
+  score: number;
+  xpReward: number;
+  timeSpentSeconds: number;
+  attemptNumber: number;
+  attemptId: string;
+  mistakeExerciseIds?: string[];
+  reviewThreshold?: number;
+}
+
+export interface CompleteLessonResult {
+  xpAwarded: number;
+  duplicatePrevented: boolean;
+  isFirstCompletion: boolean;
+  isRestartImprovement: boolean;
+  bestScore: number;
+  previousBestScore: number;
+  needsReview: boolean;
+  progress: LessonProgress;
+  session?: LessonSession;
+}
+
+// Per-lesson promise chain so incremental session writes never race or overwrite newer state
+const sessionWriteQueue = new Map<string, Promise<void>>();
+function enqueueSessionWrite(lessonId: string, task: () => Promise<void>): Promise<void> {
+  const prev = sessionWriteQueue.get(lessonId) ?? Promise.resolve();
+  const next = prev.then(task, task);
+  sessionWriteQueue.set(lessonId, next);
+  return next;
+}
+
+function createAttemptId(lessonId: string, attemptNumber: number): string {
+  return `${lessonId}:a${attemptNumber}:${Date.now().toString(36)}`;
+}
 
 const DEFAULT_AI_CONFIG: AIProviderConfig = {
   enabled: true,
@@ -110,6 +152,9 @@ interface AppState {
   activeConversationId: string | null;
   profile: UserProfile | null;
   lessonProgress: Record<string, LessonProgress>;
+  lessonSessions: Record<string, LessonSession>;
+  exerciseAttempts: ExerciseAttemptRecord[];
+  assessmentHistory: AssessmentHistoryRecord[];
   vocabulary: VocabItem[];
   activityLogs: ActivityLog[];
   bookmarks: BookmarkRecord[];
@@ -141,6 +186,11 @@ interface AppState {
   setInterfaceLanguage: (lang: UILanguage) => Promise<void>;
   toggleTheme: () => Promise<void>;
 
+  upsertLessonSession: (session: LessonSession) => Promise<void>;
+  recordExerciseAttempt: (attempt: Omit<ExerciseAttemptRecord, 'id'>) => Promise<ExerciseAttemptRecord>;
+  completeLessonSession: (input: CompleteLessonInput) => Promise<CompleteLessonResult>;
+  restartLessonSession: (lessonId: string) => Promise<LessonSession>;
+  unlockLessonOverride: (lessonId: string) => Promise<void>;
   recordLessonCompletion: (lessonId: string, title: string, score: number, xpReward: number, minutesSpent: number) => Promise<void>;
   saveVocabularyWord: (item: Omit<VocabItem, 'status' | 'interval' | 'easeFactor' | 'repetitions' | 'correctCount' | 'incorrectCount' | 'nextReviewDate' | 'createdAt'>) => Promise<void>;
   toggleFavoriteWord: (wordId: string) => Promise<void>;
@@ -151,6 +201,7 @@ interface AppState {
   recordReadingCompletion: (passageId: string, title: string, score: number) => Promise<void>;
   recordListeningCompletion: (trackId: string, title: string, score: number) => Promise<void>;
   recordConversationCompletion: (scenarioId: string, title: string, mode: 'guided' | 'free') => Promise<void>;
+  saveAssessmentResult: (result: AssessmentResult) => Promise<AssessmentHistoryRecord>;
 
   saveAIConfig: (config: AIProviderConfig) => void;
   saveTranslationConfig: (config: TranslationProviderConfig) => void;
@@ -197,6 +248,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeConversationId: null,
   profile: null,
   lessonProgress: {},
+  lessonSessions: {},
+  exerciseAttempts: [],
+  assessmentHistory: [],
   vocabulary: [],
   activityLogs: [],
   bookmarks: [],
@@ -215,6 +269,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const [
         profile,
         progressArr,
+        sessionsArr,
+        attemptsArr,
         vocabArr,
         logsArr,
         bookmarksArr,
@@ -223,9 +279,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         convoArr,
         aiArr,
         archiveArr,
+        assessmentArr,
       ] = await Promise.all([
         db.profile.get('default'),
         db.lessonProgress.toArray(),
+        db.lessonSessions.toArray(),
+        db.exerciseAttempts.orderBy('timestamp').reverse().limit(1000).toArray(),
         db.vocabulary.toArray(),
         db.activityLogs.orderBy('timestamp').reverse().limit(120).toArray(),
         db.bookmarks.toArray(),
@@ -234,10 +293,14 @@ export const useAppStore = create<AppState>((set, get) => ({
         db.conversationHistory.toArray(),
         db.aiContent.orderBy('createdAt').reverse().toArray(),
         db.legacyArchive.toArray(),
+        db.assessmentHistory.orderBy('completedAt').reverse().limit(50).toArray(),
       ]);
 
       const lessonProgress: Record<string, LessonProgress> = {};
       for (const p of progressArr) lessonProgress[p.lessonId] = p;
+
+      const lessonSessions: Record<string, LessonSession> = {};
+      for (const s of sessionsArr) lessonSessions[s.lessonId] = s;
 
       const readingHistory: Record<string, ReadingHistoryRecord> = {};
       for (const r of readingArr) readingHistory[r.id] = r;
@@ -255,6 +318,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         profile: profile ?? null,
         route: profile?.onboardingCompleted ? 'dashboard' : 'landing',
         lessonProgress,
+        lessonSessions,
+        exerciseAttempts: attemptsArr,
         vocabulary: vocabArr,
         activityLogs: logsArr,
         bookmarks: bookmarksArr,
@@ -263,6 +328,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         conversationHistory,
         aiContent: aiArr,
         legacyArchive: archiveArr,
+        assessmentHistory: assessmentArr,
       });
     } catch (err) {
       set({ initialized: true });
@@ -405,49 +471,176 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  recordLessonCompletion: async (lessonId, title, score, xpReward, minutesSpent) => {
-    const prev = get().lessonProgress[lessonId];
-    const boundedScore = Math.max(0, Math.min(100, Math.round(score)));
-    const nextProg: LessonProgress = {
-      lessonId,
-      completed: true,
-      bestScore: Math.max(prev?.bestScore ?? 0, boundedScore),
-      attempts: (prev?.attempts ?? 0) + 1,
-      lastCompletedAt: new Date().toISOString(),
-      timeSpentSeconds: (prev?.timeSpentSeconds ?? 0) + Math.max(0, Math.round(minutesSpent * 60)),
-    };
+  upsertLessonSession: async (session) => {
+    set((s) => ({
+      lessonSessions: { ...s.lessonSessions, [session.lessonId]: session },
+    }));
+    await enqueueSessionWrite(session.lessonId, async () => {
+      try {
+        await db.lessonSessions.put(session);
+      } catch (err) {
+        if (isQuotaExceededError(err)) {
+          get().pushToast('Storage quota exceeded. Could not persist lesson session.', 'error');
+        }
+      }
+    });
+  },
 
-    const log: ActivityLog = {
-      date: formatLocalDate(),
-      timestamp: new Date().toISOString(),
-      kind: 'lesson',
-      title,
-      xpEarned: prev?.completed ? Math.round(xpReward * 0.4) : xpReward,
-      minutesSpent: Math.max(1, Math.round(minutesSpent)),
-      score: boundedScore,
+  recordExerciseAttempt: async (attempt) => {
+    let saved: ExerciseAttemptRecord = { ...attempt };
+    try {
+      const id = await db.exerciseAttempts.add(attempt);
+      saved = { ...attempt, id };
+      set((s) => ({
+        exerciseAttempts: [saved, ...s.exerciseAttempts].slice(0, 1000),
+      }));
+    } catch (err) {
+      if (isQuotaExceededError(err)) {
+        get().pushToast('Storage quota exceeded. Exercise attempt could not be saved.', 'error');
+      }
+    }
+    return saved;
+  },
+
+  completeLessonSession: async (input) => {
+    const threshold = input.reviewThreshold ?? 70;
+    const boundedScore = Math.max(0, Math.min(100, Math.round(input.score)));
+    const nowIso = new Date().toISOString();
+    const safeSeconds = Math.max(0, Math.round(input.timeSpentSeconds));
+
+    let result: CompleteLessonResult = {
+      xpAwarded: 0,
+      duplicatePrevented: false,
+      isFirstCompletion: false,
+      isRestartImprovement: false,
+      bestScore: boundedScore,
+      previousBestScore: 0,
+      needsReview: boundedScore < threshold,
+      progress: get().lessonProgress[input.lessonId] ?? {
+        lessonId: input.lessonId,
+        completed: true,
+        bestScore: boundedScore,
+        attempts: 1,
+        timeSpentSeconds: safeSeconds,
+      },
     };
 
     try {
-      let savedLog: ActivityLog = log;
-      let nextProfile: UserProfile | null = null;
+      await enqueueSessionWrite(input.lessonId, async () => {
+        let savedLog: ActivityLog | null = null;
+        let nextProfile: UserProfile | null = null;
+        let nextProg: LessonProgress | null = null;
+        let nextSession: LessonSession | undefined;
 
-      await db.transaction('rw', [db.lessonProgress, db.activityLogs, db.profile], async () => {
-        await db.lessonProgress.put(nextProg);
-        const id = await db.activityLogs.add(log);
-        savedLog = { ...log, id };
-        const profile = await db.profile.get('default');
-        if (profile) {
-          const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-          nextProfile = { ...profile, xp: profile.xp + log.xpEarned, ...streak };
-          await db.profile.put(nextProfile);
-        }
+        await db.transaction(
+          'rw',
+          [db.lessonProgress, db.lessonSessions, db.activityLogs, db.profile],
+          async () => {
+            const prev = await db.lessonProgress.get(input.lessonId);
+            const prevSession = await db.lessonSessions.get(input.lessonId);
+            const rewardedIds = prev?.rewardedAttemptIds ?? [];
+            const alreadyRewarded = rewardedIds.includes(input.attemptId);
+            const isFirstCompletion = !prev?.completed;
+            const previousBestScore = prev?.bestScore ?? 0;
+
+            let xpAwarded = 0;
+            let isRestartImprovement = false;
+            if (!alreadyRewarded) {
+              if (isFirstCompletion) {
+                xpAwarded = input.xpReward;
+              } else if (boundedScore > previousBestScore) {
+                // Only award a small improvement bonus on intentional restarts that beat previous best
+                xpAwarded = Math.min(15, Math.max(1, Math.round((boundedScore - previousBestScore) * 0.25)));
+                isRestartImprovement = true;
+              }
+            }
+
+            const needsReview = boundedScore < threshold;
+            const nextBestScore = Math.max(previousBestScore, boundedScore);
+            const nextRewardedIds = alreadyRewarded
+              ? rewardedIds
+              : [...rewardedIds, input.attemptId];
+
+            const prevCompletedAttempt = prevSession?.lastCompletedAttempt ?? 0;
+            const attemptAlreadyCounted = alreadyRewarded || prevCompletedAttempt === input.attemptNumber;
+
+            nextProg = {
+              lessonId: input.lessonId,
+              completed: true,
+              bestScore: nextBestScore,
+              lastScore: boundedScore,
+              attempts: attemptAlreadyCounted ? Math.max(1, prev?.attempts ?? 1) : (prev?.attempts ?? 0) + 1,
+              lastCompletedAt: alreadyRewarded ? prev?.lastCompletedAt ?? nowIso : nowIso,
+              lastAttemptAt: nowIso,
+              timeSpentSeconds: attemptAlreadyCounted
+                ? Math.max(prev?.timeSpentSeconds ?? 0, safeSeconds)
+                : (prev?.timeSpentSeconds ?? 0) + safeSeconds,
+              needsReview,
+              xpAwardedTotal: (prev?.xpAwardedTotal ?? 0) + xpAwarded,
+              rewardedAttemptIds: nextRewardedIds,
+            };
+
+            await db.lessonProgress.put(nextProg);
+
+            if (prevSession) {
+              nextSession = {
+                ...prevSession,
+                completionStatus: needsReview ? 'needs-review' : 'completed',
+                lastCompletedAttempt: Math.max(prevSession.lastCompletedAttempt ?? 0, input.attemptNumber),
+                lastActivityAt: nowIso,
+                timeSpentSeconds: Math.max(prevSession.timeSpentSeconds, safeSeconds),
+                mistakeExerciseIds: input.mistakeExerciseIds ?? prevSession.mistakeExerciseIds ?? [],
+                metadata: {
+                  ...prevSession.metadata,
+                  activeAttemptId: input.attemptId,
+                  lastStageId: 'review',
+                },
+              };
+              await db.lessonSessions.put(nextSession);
+            }
+
+            if (!alreadyRewarded) {
+              const log: ActivityLog = {
+                date: formatLocalDate(),
+                timestamp: nowIso,
+                kind: 'lesson',
+                title: input.title,
+                xpEarned: xpAwarded,
+                minutesSpent: safeSeconds > 0 ? Math.max(1, Math.round(safeSeconds / 60)) : 1,
+                score: boundedScore,
+              };
+              const id = await db.activityLogs.add(log);
+              savedLog = { ...log, id };
+
+              const profile = await db.profile.get('default');
+              if (profile) {
+                const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+                nextProfile = { ...profile, xp: profile.xp + xpAwarded, ...streak };
+                await db.profile.put(nextProfile);
+              }
+            }
+
+            result = {
+              xpAwarded,
+              duplicatePrevented: alreadyRewarded,
+              isFirstCompletion,
+              isRestartImprovement,
+              bestScore: nextBestScore,
+              previousBestScore,
+              needsReview,
+              progress: nextProg,
+              session: nextSession,
+            };
+          }
+        );
+
+        set((s) => ({
+          lessonProgress: nextProg ? { ...s.lessonProgress, [input.lessonId]: nextProg } : s.lessonProgress,
+          lessonSessions: nextSession ? { ...s.lessonSessions, [input.lessonId]: nextSession } : s.lessonSessions,
+          activityLogs: savedLog ? [savedLog, ...s.activityLogs].slice(0, 120) : s.activityLogs,
+          profile: nextProfile ?? s.profile,
+        }));
       });
-
-      set((s) => ({
-        lessonProgress: { ...s.lessonProgress, [lessonId]: nextProg },
-        activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
-        profile: nextProfile ?? s.profile,
-      }));
     } catch (err) {
       get().pushToast(
         isQuotaExceededError(err)
@@ -456,6 +649,86 @@ export const useAppStore = create<AppState>((set, get) => ({
         'error'
       );
     }
+
+    return result;
+  },
+
+  restartLessonSession: async (lessonId) => {
+    const existing = get().lessonSessions[lessonId];
+    const nextAttempt = (existing?.currentAttempt ?? 0) + 1;
+    const nowIso = new Date().toISOString();
+    const fresh: LessonSession = {
+      lessonId,
+      currentStepIndex: 0,
+      completedSectionIds: [],
+      exerciseAnswers: {},
+      exerciseResults: {},
+      latestResults: {},
+      startedAt: nowIso,
+      lastActivityAt: nowIso,
+      timeSpentSeconds: 0,
+      completionStatus: 'in-progress',
+      currentAttempt: nextAttempt,
+      lastCompletedAttempt: existing?.lastCompletedAttempt,
+      mistakeExerciseIds: [],
+      metadata: {
+        showDiacritics: existing?.metadata?.showDiacritics ?? get().profile?.showDiacritics ?? true,
+        showTransliteration:
+          existing?.metadata?.showTransliteration ?? get().profile?.showTransliteration ?? true,
+        activeAttemptId: createAttemptId(lessonId, nextAttempt),
+        lastStageId: 'warmup',
+        unlockedByOverride: existing?.metadata?.unlockedByOverride,
+      },
+    };
+    await get().upsertLessonSession(fresh);
+    return fresh;
+  },
+
+  unlockLessonOverride: async (lessonId) => {
+    const existing = get().lessonSessions[lessonId];
+    const nowIso = new Date().toISOString();
+    const next: LessonSession = existing
+      ? {
+          ...existing,
+          lastActivityAt: nowIso,
+          metadata: { ...existing.metadata, unlockedByOverride: true },
+        }
+      : {
+          lessonId,
+          currentStepIndex: 0,
+          completedSectionIds: [],
+          exerciseAnswers: {},
+          exerciseResults: {},
+          latestResults: {},
+          startedAt: nowIso,
+          lastActivityAt: nowIso,
+          timeSpentSeconds: 0,
+          completionStatus: 'not-started',
+          currentAttempt: 1,
+          metadata: {
+            showDiacritics: get().profile?.showDiacritics ?? true,
+            showTransliteration: get().profile?.showTransliteration ?? true,
+            activeAttemptId: createAttemptId(lessonId, 1),
+            unlockedByOverride: true,
+          },
+        };
+    await get().upsertLessonSession(next);
+  },
+
+  recordLessonCompletion: async (lessonId, title, score, xpReward, minutesSpent) => {
+    const existingSession = get().lessonSessions[lessonId];
+    const attemptNumber = existingSession?.currentAttempt ?? (get().lessonProgress[lessonId]?.attempts ?? 0) + 1;
+    const attemptId =
+      existingSession?.metadata?.activeAttemptId ?? createAttemptId(lessonId, attemptNumber);
+    await get().completeLessonSession({
+      lessonId,
+      title,
+      score,
+      xpReward,
+      timeSpentSeconds: Math.max(0, Math.round(minutesSpent * 60)),
+      attemptNumber,
+      attemptId,
+    });
   },
 
   saveVocabularyWord: async (item) => {
@@ -707,6 +980,30 @@ export const useAppStore = create<AppState>((set, get) => ({
     const updated = { ...item, flaggedIssue: issue };
     await db.aiContent.put(updated);
     set((s) => ({ aiContent: s.aiContent.map((x) => (x.id === id ? updated : x)) }));
+  },
+
+  saveAssessmentResult: async (result) => {
+    const record = toAssessmentHistoryRecord(result);
+    const log: ActivityLog = {
+      date: record.date,
+      timestamp: record.completedAt,
+      kind: 'placement',
+      title: `Assessment (${record.type}) — ${record.estimatedLevel}`,
+      xpEarned: 25,
+      minutesSpent: Math.max(1, Math.round(record.durationSeconds / 60)),
+      score: record.overallAccuracyPct ?? undefined,
+    };
+    let savedLog: ActivityLog = log;
+    await db.transaction('rw', [db.assessmentHistory, db.activityLogs], async () => {
+      await db.assessmentHistory.put(record);
+      const id = await db.activityLogs.add(log);
+      savedLog = { ...log, id };
+    });
+    set((s) => ({
+      assessmentHistory: [record, ...s.assessmentHistory.filter((a) => a.id !== record.id)].slice(0, 50),
+      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+    }));
+    return record;
   },
 
   deleteAIItem: async (id) => {

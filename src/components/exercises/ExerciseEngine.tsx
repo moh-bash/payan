@@ -1,79 +1,249 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Mic, MicOff, RotateCcw, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
+  Lightbulb,
+  Mic,
+  MicOff,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
+import {
+  buildWrongAnswerReason,
   checkOrderAnswer,
   checkPronunciationTranscript,
-  checkTextAnswer,
+  evaluateTextAnswer,
+  getExerciseCorrectDisplay,
+  getMatchNotice,
+  inferExerciseSkill,
+  inferMistakeCategory,
   shuffleMatchingRight,
+  type TextAnswerEvaluation,
 } from '../../lib/exercises/scoring';
 import { isSpeechRecognitionSupported, startSpeechRecognition } from '../../lib/speech/recognition';
-import type { Exercise, UILanguage } from '../../types';
+import { removeArabicTashkeelOnly } from '../../lib/utilities/tokenize';
+import type {
+  Exercise,
+  LearningSkill,
+  MistakeCategory,
+  StoredExerciseAnswer,
+  UILanguage,
+} from '../../types';
 import { AudioButton } from '../audio/AudioButton';
+
+export interface ExerciseSubmissionPayload {
+  exerciseId: string;
+  exerciseType: Exercise['type'];
+  skill: LearningSkill;
+  isCorrect: boolean;
+  submittedAnswer: string;
+  selectedOptionId?: string;
+  textAnswer?: string;
+  orderedWords?: string[];
+  matchedIds?: string[];
+  transcript?: string;
+  matchKind?: StoredExerciseAnswer['matchKind'];
+  diacriticWarning?: boolean;
+  mistakeCategory?: MistakeCategory;
+  timeSpentMs: number;
+}
 
 interface ExerciseCardProps {
   exercise: Exercise;
   uiLang: UILanguage;
-  onAnswered: (correct: boolean) => void;
+  showDiacritics?: boolean;
+  savedAnswer?: StoredExerciseAnswer;
+  onAnswered?: (correct: boolean) => void;
+  onAnswerSubmitted?: (payload: ExerciseSubmissionPayload) => void;
 }
 
-export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, onAnswered }) => {
-  const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
-  const [textAnswer, setTextAnswer] = useState('');
-  const [orderedWords, setOrderedWords] = useState<string[]>([]);
-  const [availableWords, setAvailableWords] = useState<string[]>(exercise.scrambledWords ?? []);
+function isArabicText(s: string): boolean {
+  return /[\u0600-\u06FF]/.test(s);
+}
+
+export const ExerciseCard: React.FC<ExerciseCardProps> = ({
+  exercise,
+  uiLang,
+  showDiacritics = true,
+  savedAnswer,
+  onAnswered,
+  onAnswerSubmitted,
+}) => {
+  const [selectedOpt, setSelectedOpt] = useState<string | null>(savedAnswer?.selectedOptionId ?? null);
+  const [textAnswer, setTextAnswer] = useState(savedAnswer?.textAnswer ?? '');
+  const [orderedWords, setOrderedWords] = useState<string[]>(savedAnswer?.orderedWords ?? []);
+  const [availableWords, setAvailableWords] = useState<string[]>(() => {
+    if (!exercise.scrambledWords) return [];
+    if (!savedAnswer?.orderedWords?.length) return [...exercise.scrambledWords];
+    const remaining = [...exercise.scrambledWords];
+    for (const w of savedAnswer.orderedWords) {
+      const idx = remaining.indexOf(w);
+      if (idx >= 0) remaining.splice(idx, 1);
+    }
+    return remaining;
+  });
 
   // Matching state
   const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
-  const [matchedIds, setMatchedIds] = useState<string[]>([]);
+  const [matchedIds, setMatchedIds] = useState<string[]>(savedAnswer?.matchedIds ?? []);
   const [wrongMatchId, setWrongMatchId] = useState<string | null>(null);
   const [shuffledRight, setShuffledRight] = useState<{ id: string; text: string }[]>([]);
 
   // Pronunciation state
   const [listening, setListening] = useState(false);
-  const [transcript, setTranscript] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<string | null>(savedAnswer?.transcript ?? null);
   const [speechError, setSpeechError] = useState<string | null>(null);
 
-  // Result state
-  const [status, setStatus] = useState<'idle' | 'correct' | 'incorrect'>('idle');
+  // Feedback & hint state
+  const [showHint, setShowHint] = useState(false);
+  const [evaluation, setEvaluation] = useState<TextAnswerEvaluation | undefined>(
+    savedAnswer?.matchKind
+      ? {
+          isCorrect: savedAnswer.isCorrect,
+          matchKind: savedAnswer.matchKind,
+          diacriticWarning: Boolean(savedAnswer.diacriticWarning),
+        }
+      : undefined
+  );
+  const [status, setStatus] = useState<'idle' | 'correct' | 'incorrect'>(
+    savedAnswer ? (savedAnswer.isCorrect ? 'correct' : 'incorrect') : 'idle'
+  );
+
+  const startedAtRef = useRef<number>(Date.now());
+  const lastExerciseIdRef = useRef<string>(exercise.id);
 
   useEffect(() => {
-    setSelectedOpt(null);
-    setTextAnswer('');
-    setOrderedWords([]);
-    setAvailableWords(exercise.scrambledWords ? [...exercise.scrambledWords] : []);
-    setSelectedLeft(null);
-    setMatchedIds([]);
-    setWrongMatchId(null);
-    setTranscript(null);
-    setSpeechError(null);
-    setStatus('idle');
+    const isNewExercise = lastExerciseIdRef.current !== exercise.id;
+    lastExerciseIdRef.current = exercise.id;
+    if (isNewExercise) {
+      startedAtRef.current = Date.now();
+      setShowHint(false);
+      setSpeechError(null);
+      setWrongMatchId(null);
+      setSelectedLeft(null);
+    }
+
+    if (savedAnswer) {
+      setSelectedOpt(savedAnswer.selectedOptionId ?? null);
+      setTextAnswer(savedAnswer.textAnswer ?? '');
+      setOrderedWords(savedAnswer.orderedWords ?? []);
+      if (exercise.scrambledWords) {
+        const remaining = [...exercise.scrambledWords];
+        for (const w of savedAnswer.orderedWords ?? []) {
+          const idx = remaining.indexOf(w);
+          if (idx >= 0) remaining.splice(idx, 1);
+        }
+        setAvailableWords(remaining);
+      } else {
+        setAvailableWords([]);
+      }
+      setMatchedIds(savedAnswer.matchedIds ?? []);
+      setTranscript(savedAnswer.transcript ?? null);
+      setEvaluation(
+        savedAnswer.matchKind
+          ? {
+              isCorrect: savedAnswer.isCorrect,
+              matchKind: savedAnswer.matchKind,
+              diacriticWarning: Boolean(savedAnswer.diacriticWarning),
+            }
+          : undefined
+      );
+      setStatus(savedAnswer.isCorrect ? 'correct' : 'incorrect');
+    } else if (isNewExercise) {
+      setSelectedOpt(null);
+      setTextAnswer('');
+      setOrderedWords([]);
+      setAvailableWords(exercise.scrambledWords ? [...exercise.scrambledWords] : []);
+      setMatchedIds([]);
+      setTranscript(null);
+      setEvaluation(undefined);
+      setStatus('idle');
+    }
+
     if (exercise.matchingPairs) {
       const right = exercise.matchingPairs.map((p) => ({ id: p.id, text: p.right }));
       setShuffledRight(shuffleMatchingRight(right, exercise.id));
     } else {
       setShuffledRight([]);
     }
-  }, [exercise]);
+  }, [exercise, savedAnswer]);
 
-  const finish = (isCorrect: boolean) => {
-    setStatus(isCorrect ? 'correct' : 'incorrect');
-    onAnswered(isCorrect);
+  const formatArabic = (text: string) =>
+    !showDiacritics && isArabicText(text) ? removeArabicTashkeelOnly(text) : text;
+
+  const commitResult = (params: {
+    isCorrect: boolean;
+    submittedAnswer: string;
+    evalResult?: TextAnswerEvaluation;
+    selectedOptionId?: string;
+    textVal?: string;
+    orderVal?: string[];
+    matchVal?: string[];
+    transcriptVal?: string;
+  }) => {
+    const timeSpentMs = Math.max(0, Date.now() - startedAtRef.current);
+    const skill = inferExerciseSkill(exercise);
+    const mistakeCategory = params.isCorrect
+      ? undefined
+      : inferMistakeCategory(exercise, params.evalResult);
+
+    setEvaluation(params.evalResult);
+    setStatus(params.isCorrect ? 'correct' : 'incorrect');
+    onAnswered?.(params.isCorrect);
+    onAnswerSubmitted?.({
+      exerciseId: exercise.id,
+      exerciseType: exercise.type,
+      skill,
+      isCorrect: params.isCorrect,
+      submittedAnswer: params.submittedAnswer,
+      selectedOptionId: params.selectedOptionId,
+      textAnswer: params.textVal,
+      orderedWords: params.orderVal,
+      matchedIds: params.matchVal,
+      transcript: params.transcriptVal,
+      matchKind: params.evalResult?.matchKind,
+      diacriticWarning: params.evalResult?.diacriticWarning,
+      mistakeCategory,
+      timeSpentMs,
+    });
   };
 
   const checkChoice = () => {
     if (!selectedOpt) return;
-    finish(selectedOpt === exercise.correctOptionId);
+    const picked = exercise.options?.find((o) => o.id === selectedOpt);
+    commitResult({
+      isCorrect: selectedOpt === exercise.correctOptionId,
+      submittedAnswer: picked?.text ?? selectedOpt,
+      selectedOptionId: selectedOpt,
+    });
   };
 
   const checkText = () => {
     if (!textAnswer.trim()) return;
-    const accepted = exercise.acceptedAnswers ?? [exercise.correctAnswer ?? ''];
-    finish(checkTextAnswer(textAnswer, accepted));
+    const accepted =
+      exercise.acceptedAnswers && exercise.acceptedAnswers.length > 0
+        ? exercise.acceptedAnswers
+        : exercise.correctAnswer
+          ? [exercise.correctAnswer]
+          : [];
+    const evalResult = evaluateTextAnswer(textAnswer, accepted, {
+      preserveTashkeel: exercise.preserveTashkeel,
+    });
+    commitResult({
+      isCorrect: evalResult.isCorrect,
+      submittedAnswer: textAnswer.trim(),
+      evalResult,
+      textVal: textAnswer.trim(),
+    });
   };
 
   const checkOrder = () => {
     if (!exercise.correctOrder) return;
-    finish(checkOrderAnswer(orderedWords, exercise.correctOrder));
+    commitResult({
+      isCorrect: checkOrderAnswer(orderedWords, exercise.correctOrder),
+      submittedAnswer: orderedWords.join(' '),
+      orderVal: [...orderedWords],
+    });
   };
 
   const handleMatchRight = (rightId: string) => {
@@ -84,7 +254,11 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
       setSelectedLeft(null);
       setWrongMatchId(null);
       if (exercise.matchingPairs && next.length === exercise.matchingPairs.length) {
-        finish(true);
+        commitResult({
+          isCorrect: true,
+          submittedAnswer: `${next.length}/${exercise.matchingPairs.length} matched`,
+          matchVal: next,
+        });
       }
     } else {
       setWrongMatchId(rightId);
@@ -107,7 +281,11 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
       lang: exercise.audioLang ?? 'ar-SA',
       onResult: (heard) => {
         setTranscript(heard);
-        finish(checkPronunciationTranscript(heard, exercise.targetText ?? ''));
+        commitResult({
+          isCorrect: checkPronunciationTranscript(heard, exercise.targetText ?? ''),
+          submittedAnswer: heard,
+          transcriptVal: heard,
+        });
       },
       onError: (code) => {
         setSpeechError(
@@ -125,6 +303,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
   };
 
   const retry = () => {
+    startedAtRef.current = Date.now();
     setStatus('idle');
     setSelectedOpt(null);
     setTextAnswer('');
@@ -134,39 +313,66 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
     setSelectedLeft(null);
     setTranscript(null);
     setSpeechError(null);
+    setEvaluation(undefined);
   };
 
   const promptText = exercise.prompt[uiLang] || exercise.prompt.en;
   const explanationText = exercise.explanation[uiLang] || exercise.explanation.en;
-  const hintText = exercise.hint ? (exercise.hint[uiLang] || exercise.hint.en) : null;
+  const hintText = exercise.hint ? exercise.hint[uiLang] || exercise.hint.en : null;
+  const correctDisplay = getExerciseCorrectDisplay(exercise);
+  const wrongReason =
+    status === 'incorrect'
+      ? buildWrongAnswerReason(exercise, selectedOpt ?? undefined, uiLang, evaluation)
+      : null;
+  const matchNotice = status === 'correct' ? getMatchNotice(evaluation, uiLang) : null;
 
-  const isArabicText = (s: string) => /[\u0600-\u06FF]/.test(s);
+  const typeLabel = exercise.type
+    .replace('-', ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[var(--ink-muted)] mb-1.5">
-            {exercise.type.replace('-', ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-          </p>
+          <p className="text-xs font-medium text-[var(--ink-muted)] mb-1.5">{typeLabel}</p>
           <h3 className="text-lg font-semibold text-[var(--ink)]">{promptText}</h3>
         </div>
-        {exercise.audioText && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <AudioButton
-              text={exercise.audioText}
-              lang={exercise.audioLang ?? 'ar-SA'}
-              label={uiLang === 'ar' ? 'استماع' : 'Listen'}
-            />
-            <AudioButton
-              text={exercise.audioText}
-              lang={exercise.audioLang ?? 'ar-SA'}
-              slow
-              label={uiLang === 'ar' ? 'بطيء' : 'Slow'}
-            />
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {hintText && status === 'idle' && (
+            <button
+              type="button"
+              onClick={() => setShowHint((v) => !v)}
+              aria-expanded={showHint}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer transition-colors"
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+              <span>{uiLang === 'ar' ? 'تلميح' : uiLang === 'fr' ? 'Indice' : uiLang === 'es' ? 'Pista' : 'Hint'}</span>
+            </button>
+          )}
+          {exercise.audioText && (
+            <>
+              <AudioButton
+                text={exercise.audioText}
+                lang={exercise.audioLang ?? 'ar-SA'}
+                label={uiLang === 'ar' ? 'استماع' : 'Listen'}
+              />
+              <AudioButton
+                text={exercise.audioText}
+                lang={exercise.audioLang ?? 'ar-SA'}
+                slow
+                label={uiLang === 'ar' ? 'بطيء' : 'Slow'}
+              />
+            </>
+          )}
+        </div>
       </div>
+
+      {hintText && showHint && status === 'idle' && (
+        <div className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-warm)] px-3.5 py-2.5 text-xs text-[var(--ink-secondary)] flex items-start gap-2">
+          <Lightbulb className="w-3.5 h-3.5 text-[var(--warning)] shrink-0 mt-0.5" />
+          <span>{hintText}</span>
+        </div>
+      )}
 
       {exercise.targetText && exercise.type !== 'listen-select' && exercise.type !== 'listen-write' && (
         <div
@@ -175,7 +381,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
             isArabicText(exercise.targetText) ? 'font-arabic' : 'font-display'
           }`}
         >
-          {exercise.targetText}
+          {formatArabic(exercise.targetText)}
         </div>
       )}
 
@@ -188,7 +394,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                 dir={isArabicText(line.text) ? 'rtl' : 'ltr'}
                 className={`text-base font-medium text-[var(--ink)] ${isArabicText(line.text) ? 'font-arabic' : ''}`}
               >
-                {line.text}
+                {formatArabic(line.text)}
               </p>
               <p className="text-xs text-[var(--ink-secondary)] mt-0.5">{line.translation}</p>
             </div>
@@ -202,7 +408,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
         exercise.type === 'grammar' ||
         exercise.type === 'conversation-completion') &&
         exercise.options && (
-          <div className="mt-5 grid gap-2.5">
+          <div className="mt-5 grid gap-2.5" role="radiogroup" aria-label={promptText}>
             {exercise.options.map((opt) => {
               const active = selectedOpt === opt.id;
               const isCorrectChoice = status !== 'idle' && opt.id === exercise.correctOptionId;
@@ -211,6 +417,8 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                 <button
                   key={opt.id}
                   type="button"
+                  role="radio"
+                  aria-checked={active}
                   disabled={status !== 'idle'}
                   onClick={() => setSelectedOpt(opt.id)}
                   className={`w-full text-start px-4 py-3.5 rounded-lg border transition-colors cursor-pointer disabled:cursor-default ${
@@ -228,7 +436,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                       dir={isArabicText(opt.text) ? 'rtl' : 'ltr'}
                       className={`text-base font-medium ${isArabicText(opt.text) ? 'font-arabic' : ''}`}
                     >
-                      {opt.text}
+                      {formatArabic(opt.text)}
                     </span>
                     {opt.subtext && (
                       <span className="text-xs text-[var(--ink-muted)] shrink-0">{opt.subtext}</span>
@@ -245,7 +453,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                   onClick={checkChoice}
                   className="px-5 py-2.5 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-sm font-medium hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer transition-colors"
                 >
-                  {uiLang === 'ar' ? 'تحقق من الإجابة' : 'Check Answer'}
+                  {uiLang === 'ar' ? 'تحقق من الإجابة' : uiLang === 'fr' ? 'Vérifier' : uiLang === 'es' ? 'Comprobar' : 'Check Answer'}
                 </button>
               </div>
             )}
@@ -273,7 +481,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                         : 'border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--ink)]'
                   } ${isArabicText(p.left) ? 'font-arabic text-base' : ''}`}
                 >
-                  {p.left}
+                  {formatArabic(p.left)}
                 </button>
               );
             })}
@@ -296,7 +504,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                         : 'border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--ink)] disabled:opacity-65'
                   } ${isArabicText(r.text) ? 'font-arabic text-base' : ''}`}
                 >
-                  {r.text}
+                  {formatArabic(r.text)}
                 </button>
               );
             })}
@@ -304,15 +512,18 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
         </div>
       )}
 
-      {/* Fill in the Blank & Listen-Write */}
-      {(exercise.type === 'fill-blank' || exercise.type === 'listen-write' || exercise.type === 'translate') && (
+      {/* Fill in the Blank, Listen-Write, Translate, Writing */}
+      {(exercise.type === 'fill-blank' ||
+        exercise.type === 'listen-write' ||
+        exercise.type === 'translate' ||
+        exercise.type === 'writing') && (
         <div className="mt-5 space-y-3">
           {exercise.blankSentence && (
             <p
               dir={isArabicText(exercise.blankSentence) ? 'rtl' : 'ltr'}
               className={`text-lg font-medium text-[var(--ink)] ${isArabicText(exercise.blankSentence) ? 'font-arabic' : ''}`}
             >
-              {exercise.blankSentence}
+              {formatArabic(exercise.blankSentence)}
             </p>
           )}
           <input
@@ -325,8 +536,12 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
             placeholder={uiLang === 'ar' ? 'اكتب إجابتك هنا…' : 'Type your answer…'}
             className="w-full max-w-md px-4 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-[var(--ink)] text-base focus:border-[var(--sky)] focus:outline-none"
           />
-          {hintText && status === 'idle' && (
-            <p className="text-xs text-[var(--ink-muted)]">{uiLang === 'ar' ? 'تلميح: ' : 'Hint: '}{hintText}</p>
+          {exercise.preserveTashkeel && status === 'idle' && (
+            <p className="text-xs text-[var(--ink-muted)]">
+              {uiLang === 'ar'
+                ? 'هذا التمرين يتحقق من التشكيل (الحركات القصيرة) بالإضافة إلى الحروف.'
+                : 'This exercise checks Arabic vowel marks (tashkīl) as well as letters.'}
+            </p>
           )}
           {status === 'idle' && (
             <div>
@@ -336,7 +551,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                 onClick={checkText}
                 className="px-5 py-2.5 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-sm font-medium hover:bg-[var(--brand-hover)] disabled:opacity-40 cursor-pointer"
               >
-                {uiLang === 'ar' ? 'تحقق من الإجابة' : 'Check Answer'}
+                {uiLang === 'ar' ? 'تحقق من الإجابة' : uiLang === 'fr' ? 'Vérifier' : uiLang === 'es' ? 'Comprobar' : 'Check Answer'}
               </button>
             </div>
           )}
@@ -368,7 +583,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                     isArabicText(w) ? 'font-arabic text-base' : ''
                   }`}
                 >
-                  {w}
+                  {formatArabic(w)}
                 </button>
               ))
             )}
@@ -387,7 +602,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
                   isArabicText(w) ? 'font-arabic text-base' : ''
                 }`}
               >
-                {w}
+                {formatArabic(w)}
               </button>
             ))}
           </div>
@@ -426,7 +641,12 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
             {status === 'idle' && (
               <button
                 type="button"
-                onClick={() => finish(true)}
+                onClick={() =>
+                  commitResult({
+                    isCorrect: true,
+                    submittedAnswer: 'self-practiced',
+                  })
+                }
                 className="px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer"
               >
                 {uiLang === 'ar' ? 'لقد تدربت بصوت مرتفع' : 'Mark as practiced'}
@@ -440,47 +660,125 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
           </p>
           {transcript && (
             <p className="text-sm text-[var(--ink-secondary)]">
-              {uiLang === 'ar' ? 'ما سمعه المتصفح: ' : 'Heard: '}<strong className="text-[var(--ink)]">{transcript}</strong>
+              {uiLang === 'ar' ? 'ما سمعه المتصفح: ' : 'Heard: '}
+              <strong className="text-[var(--ink)] font-arabic">{transcript}</strong>
             </p>
           )}
           {speechError && <p className="text-xs text-[var(--warning)]">{speechError}</p>}
         </div>
       )}
 
-      {/* Feedback Banner */}
+      {/* Rich Teaching Feedback Banner */}
       {status !== 'idle' && (
         <div
-          className={`mt-5 rounded-lg p-4 flex items-start justify-between gap-4 ${
+          role="status"
+          aria-live="polite"
+          className={`mt-5 rounded-lg p-4 space-y-3 ${
             status === 'correct'
               ? 'bg-[var(--sage-soft)] text-[var(--ink)]'
               : 'bg-[var(--danger-soft)] text-[var(--ink)]'
           }`}
         >
-          <div className="flex items-start gap-2.5">
-            {status === 'correct' ? (
-              <CheckCircle2 className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
-            ) : (
-              <XCircle className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
-            )}
-            <div>
-              <p className={`text-sm font-semibold ${status === 'correct' ? 'text-[var(--sage)]' : 'text-[var(--danger)]'}`}>
-                {status === 'correct'
-                  ? uiLang === 'ar' ? 'إجابة صحيحة' : 'Correct'
-                  : uiLang === 'ar' ? 'جرّب مرة أخرى' : 'Not quite right'}
-              </p>
-              <p className="mt-1 text-sm text-[var(--ink-secondary)]">{explanationText}</p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-2.5 min-w-0">
+              {status === 'correct' ? (
+                <CheckCircle2 className="w-5 h-5 text-[var(--sage)] shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="w-5 h-5 text-[var(--danger)] shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1.5 min-w-0">
+                <p
+                  className={`text-sm font-semibold ${
+                    status === 'correct' ? 'text-[var(--sage)]' : 'text-[var(--danger)]'
+                  }`}
+                >
+                  {status === 'correct'
+                    ? uiLang === 'ar'
+                      ? 'إجابة صحيحة'
+                      : uiLang === 'fr'
+                        ? 'Bonne réponse'
+                        : uiLang === 'es'
+                          ? 'Correcto'
+                          : 'Correct'
+                    : evaluation?.matchKind === 'diacritic-mismatch'
+                      ? uiLang === 'ar'
+                        ? 'تحقق من التشكيل'
+                        : 'Check vowel marks (tashkīl)'
+                      : evaluation?.matchKind === 'near-miss'
+                        ? uiLang === 'ar'
+                          ? 'قريب جداً'
+                          : 'Almost there'
+                        : uiLang === 'ar'
+                          ? 'ليست الإجابة الصحيحة بعد'
+                          : uiLang === 'fr'
+                            ? 'Pas tout à fait'
+                            : uiLang === 'es'
+                              ? 'Aún no es correcto'
+                              : 'Not quite right'}
+                </p>
+
+                {wrongReason && (
+                  <p className="text-sm text-[var(--ink)]">{wrongReason}</p>
+                )}
+
+                {matchNotice && (
+                  <p className="text-xs text-[var(--warning)] flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{matchNotice}</span>
+                  </p>
+                )}
+
+                {(status === 'incorrect' || evaluation?.diacriticWarning) &&
+                  correctDisplay &&
+                  exercise.type !== 'matching' && (
+                    <div className="text-sm text-[var(--ink)]">
+                      <span className="text-xs font-medium text-[var(--ink-secondary)]">
+                        {uiLang === 'ar' ? 'الإجابة الصحيحة: ' : 'Correct answer: '}
+                      </span>
+                      <span
+                        dir={isArabicText(correctDisplay) ? 'rtl' : 'ltr'}
+                        className={`font-semibold ${isArabicText(correctDisplay) ? 'font-arabic text-base' : ''}`}
+                      >
+                        {correctDisplay}
+                      </span>
+                    </div>
+                  )}
+
+                <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">{explanationText}</p>
+
+                {exercise.exampleSentence && (
+                  <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p
+                        dir="rtl"
+                        className="font-arabic text-base font-medium text-[var(--ink)]"
+                      >
+                        {formatArabic(exercise.exampleSentence.target)}
+                      </p>
+                      <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                        {exercise.exampleSentence.transliteration
+                          ? `${exercise.exampleSentence.transliteration} — `
+                          : ''}
+                        {exercise.exampleSentence.translation}
+                      </p>
+                    </div>
+                    <AudioButton text={exercise.exampleSentence.target} lang="ar-SA" />
+                  </div>
+                )}
+              </div>
             </div>
+
+            {status === 'incorrect' && (
+              <button
+                type="button"
+                onClick={retry}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {uiLang === 'ar' ? 'إعادة' : uiLang === 'fr' ? 'Réessayer' : uiLang === 'es' ? 'Reintentar' : 'Retry'}
+              </button>
+            )}
           </div>
-          {status === 'incorrect' && (
-            <button
-              type="button"
-              onClick={retry}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {uiLang === 'ar' ? 'إعادة' : 'Retry'}
-            </button>
-          )}
         </div>
       )}
     </div>

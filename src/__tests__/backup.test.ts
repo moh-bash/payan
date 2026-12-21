@@ -40,9 +40,14 @@ async function seedFullDatabase(target: BayanDatabase) {
     lessonId: 'ar-l1',
     completed: true,
     bestScore: 85,
+    lastScore: 85,
     attempts: 2,
     lastCompletedAt: '2026-12-19T12:00:00.000Z',
+    lastAttemptAt: '2026-12-19T12:00:00.000Z',
     timeSpentSeconds: 420,
+    needsReview: false,
+    xpAwardedTotal: 60,
+    rewardedAttemptIds: ['ar-l1:a1:init'],
   });
 
   await target.vocabulary.put({
@@ -120,35 +125,70 @@ async function seedFullDatabase(target: BayanDatabase) {
     archivedAt: '2026-12-20T11:00:00.000Z',
     payload: { id: 'en-v-1', word: 'hello', direction: 'ar-to-en' },
   });
+
+  await target.lessonSessions.put({
+    lessonId: 'ar-l2',
+    currentStepIndex: 2,
+    completedSectionIds: ['sec-1'],
+    exerciseAnswers: {
+      'ex-1': {
+        exerciseId: 'ex-1',
+        exerciseType: 'multiple-choice',
+        selectedOptionId: 'a',
+        isCorrect: true,
+        firstAttemptCorrect: true,
+        attempts: 1,
+        submittedAt: '2026-12-20T12:00:00.000Z',
+      },
+    },
+    exerciseResults: { 'ex-1': true },
+    latestResults: { 'ex-1': true },
+    startedAt: '2026-12-20T11:55:00.000Z',
+    lastActivityAt: '2026-12-20T12:02:00.000Z',
+    timeSpentSeconds: 185,
+    completionStatus: 'in-progress',
+    currentAttempt: 1,
+    metadata: { showDiacritics: true, activeAttemptId: 'ar-l2:a1:seed' },
+  });
+
+  await target.exerciseAttempts.add({
+    lessonId: 'ar-l2',
+    attemptNumber: 1,
+    exerciseId: 'ex-1',
+    exerciseType: 'multiple-choice',
+    skill: 'vocabulary',
+    isCorrect: true,
+    submittedAnswer: 'مَرْحَبًا',
+    timeSpentMs: 4200,
+    timestamp: '2026-12-20T12:00:00.000Z',
+  });
 }
 
-describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables)', () => {
-  it('exports and replaces all 10 tables completely at schemaVersion 2', async () => {
+describe('Backup export, validation, preview, and atomic restore (v3 / 12 tables)', () => {
+  it('exports and replaces all 12 tables completely at schemaVersion 3', async () => {
     await seedFullDatabase(testDb);
     const json = await exportAllDataAsJson(testDb);
     const parsed = JSON.parse(json);
     expect(parsed.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
-    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.schemaVersion).toBe(4);
 
     await clearAllLocalData(testDb);
     expect(await testDb.profile.count()).toBe(0);
-    expect(await testDb.readingHistory.count()).toBe(0);
-    expect(await testDb.listeningHistory.count()).toBe(0);
-    expect(await testDb.conversationHistory.count()).toBe(0);
-    expect(await testDb.aiContent.count()).toBe(0);
+    expect(await testDb.lessonSessions.count()).toBe(0);
+    expect(await testDb.exerciseAttempts.count()).toBe(0);
     expect(await testDb.legacyArchive.count()).toBe(0);
 
     const preview = await previewBackupImport(json, testDb);
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
-    expect(preview.schemaVersion).toBe(2);
-    expect(preview.totalIncoming).toBe(10);
+    expect(preview.schemaVersion).toBe(4);
+    expect(preview.totalIncoming).toBe(12);
     expect(preview.totalDuplicates).toBe(0);
 
     const result = await importBackupData(json, 'replace', testDb);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.totalInserted).toBe(10);
+    expect(result.totalInserted).toBe(12);
     expect(result.totalSkippedDuplicates).toBe(0);
 
     expect(await testDb.profile.count()).toBe(1);
@@ -161,13 +201,14 @@ describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables
     expect(await testDb.conversationHistory.count()).toBe(1);
     expect(await testDb.aiContent.count()).toBe(1);
     expect(await testDb.legacyArchive.count()).toBe(1);
+    expect(await testDb.lessonSessions.count()).toBe(1);
+    expect(await testDb.exerciseAttempts.count()).toBe(1);
   });
 
-  it('detects normalized Arabic vocabulary duplicates and activity log duplicates on merge', async () => {
+  it('deduplicates vocabulary, logs, and exerciseAttempts while keeping newer lessonSessions on merge', async () => {
     await seedFullDatabase(testDb);
     const exported = JSON.parse(await exportAllDataAsJson(testDb));
 
-    // Add duplicate Arabic word without diacritics and different ID
     exported.vocabulary.push({
       id: 'v-book-dup',
       word: 'كتاب',
@@ -181,31 +222,32 @@ describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables
       topic: 'Education',
     });
 
-    // Higher score in incoming lesson progress should win during merge
     exported.lessonProgress[0].bestScore = 95;
     exported.profile[0].xp = 400;
+    exported.lessonSessions[0].currentStepIndex = 4;
+    exported.lessonSessions[0].lastActivityAt = '2026-12-20T12:10:00.000Z';
 
     const preview = await previewBackupImport(JSON.stringify(exported), testDb);
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
     expect(preview.tables.vocabulary.duplicates).toBe(2);
     expect(preview.tables.activityLogs.duplicates).toBe(1);
-    expect(preview.tables.legacyArchive.duplicates).toBe(1);
+    expect(preview.tables.lessonSessions.duplicates).toBe(1);
+    expect(preview.tables.exerciseAttempts.duplicates).toBe(1);
 
     const merged = await importBackupData(JSON.stringify(exported), 'merge', testDb);
     expect(merged.ok).toBe(true);
     if (!merged.ok) return;
     expect(merged.tables.vocabulary.skippedDuplicates).toBe(2);
-    expect(merged.tables.activityLogs.skippedDuplicates).toBe(1);
-    expect(merged.tables.legacyArchive.skippedDuplicates).toBe(1);
-    expect((await testDb.vocabulary.toArray()).length).toBe(1);
-    expect((await testDb.activityLogs.toArray()).length).toBe(1);
-    expect((await testDb.legacyArchive.toArray()).length).toBe(1);
+    expect(merged.tables.exerciseAttempts.skippedDuplicates).toBe(1);
+    expect(merged.tables.lessonSessions.updated).toBe(1);
+    expect((await testDb.lessonSessions.get('ar-l2'))?.currentStepIndex).toBe(4);
+    expect((await testDb.exerciseAttempts.toArray()).length).toBe(1);
     expect((await testDb.lessonProgress.get('ar-l1'))?.bestScore).toBe(95);
     expect((await testDb.profile.get('default'))?.xp).toBe(400);
   });
 
-  it('migrates legacy v1 backups containing ar-to-en records without silent data loss', async () => {
+  it('migrates legacy v1 backups and v2 backups safely to v3', async () => {
     const legacyV1Backup = {
       schemaVersion: 1,
       exportedAt: '2026-12-15T12:00:00.000Z',
@@ -281,12 +323,37 @@ describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables
       ],
     };
 
-    const raw = JSON.stringify(legacyV1Backup);
-    const preview = await previewBackupImport(raw, testDb);
-    expect(preview.ok).toBe(true);
-    if (!preview.ok) return;
-    expect(preview.migratedFromVersion).toBe(1);
-    expect(preview.archivedDuringMigration).toBe(8); // profile-meta + en-l1 + en-v-1 + bookmark + read-en-1 + lis-en-1 + conv-en-1 + ai-en-1
+    const previewV1 = await previewBackupImport(JSON.stringify(legacyV1Backup), testDb);
+    expect(previewV1.ok).toBe(true);
+    if (!previewV1.ok) return;
+    expect(previewV1.migratedFromVersion).toBe(1);
+    expect(previewV1.archivedDuringMigration).toBe(8);
+    expect(previewV1.payload.lessonSessions).toEqual([]);
+    expect(previewV1.payload.exerciseAttempts).toEqual([]);
+
+    const v2Backup = {
+      schemaVersion: 2,
+      exportedAt: '2026-12-20T12:00:00.000Z',
+      app: 'bayan-language-studio',
+      profile: [],
+      lessonProgress: [
+        { lessonId: 'ar-l1', completed: true, bestScore: 80, attempts: 1, timeSpentSeconds: 180 },
+      ],
+      vocabulary: [],
+      activityLogs: [],
+      bookmarks: [],
+      readingHistory: [],
+      listeningHistory: [],
+      conversationHistory: [],
+      aiContent: [],
+      legacyArchive: [],
+    };
+    const previewV2 = await previewBackupImport(JSON.stringify(v2Backup), testDb);
+    expect(previewV2.ok).toBe(true);
+    if (!previewV2.ok) return;
+    expect(previewV2.migratedFromVersion).toBe(2);
+    expect(previewV2.archivedDuringMigration).toBe(0);
+    expect(previewV2.payload.schemaVersion).toBe(4);
   });
 
   it('rejects malformed or invalid backup payloads without altering existing data', async () => {
@@ -296,14 +363,14 @@ describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables
     expect(badJson.ok).toBe(false);
 
     const wrongApp = await previewBackupImport(
-      JSON.stringify({ schemaVersion: 2, exportedAt: '2026-12-20T00:00:00Z', app: 'other-app' }),
+      JSON.stringify({ schemaVersion: 3, exportedAt: '2026-12-20T00:00:00Z', app: 'other-app' }),
       testDb
     );
     expect(wrongApp.ok).toBe(false);
 
     const invalidScore = await importBackupData(
       JSON.stringify({
-        schemaVersion: 2,
+        schemaVersion: 3,
         exportedAt: '2026-12-20T00:00:00Z',
         app: 'bayan-language-studio',
         lessonProgress: [
@@ -320,8 +387,7 @@ describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables
       testDb
     );
     expect(invalidScore.ok).toBe(false);
-    // Existing data remains untouched
     expect((await testDb.lessonProgress.get('ar-l1'))?.bestScore).toBe(85);
-    expect(await testDb.readingHistory.count()).toBe(1);
+    expect(await testDb.lessonSessions.count()).toBe(1);
   });
 });

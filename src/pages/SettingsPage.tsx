@@ -94,7 +94,7 @@ export const SettingsPage: React.FC = () => {
       a.download = `bayan-progress-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      pushToast(isAr ? 'تم تصدير جميع الجداول المحلية العشرة بنجاح.' : 'Exported all 10 local tables as JSON.', 'success');
+      pushToast(isAr ? 'تم تصدير جميع الجداول المحلية الاثني عشر بنجاح.' : 'Exported all 12 local tables as JSON.', 'success');
     } catch {
       pushToast(isAr ? 'تعذر تصدير البيانات المحلية.' : 'Could not export local data.', 'error');
     }
@@ -183,6 +183,9 @@ export const SettingsPage: React.FC = () => {
     conversationHistory: isAr ? 'سجل المحادثات' : uiLang === 'fr' ? 'Conversations' : uiLang === 'es' ? 'Conversaciones' : 'Conversations',
     aiContent: isAr ? 'محتوى الذكاء الاصطناعي' : uiLang === 'fr' ? 'Contenu IA' : uiLang === 'es' ? 'Contenido IA' : 'AI content',
     legacyArchive: isAr ? 'الأرشيف القديم' : uiLang === 'fr' ? 'Archive héritée' : uiLang === 'es' ? 'Archivo legado' : 'Legacy archive',
+    lessonSessions: isAr ? 'جلسات الدروس' : uiLang === 'fr' ? 'Sessions de leçons' : uiLang === 'es' ? 'Sesiones de lección' : 'Lesson sessions',
+    exerciseAttempts: isAr ? 'محاولات التمارين' : uiLang === 'fr' ? 'Tentatives d’exercices' : uiLang === 'es' ? 'Intentos de ejercicio' : 'Exercise attempts',
+    assessmentHistory: isAr ? 'سجل التقييمات' : uiLang === 'fr' ? 'Évaluations' : uiLang === 'es' ? 'Evaluaciones' : 'Assessment history',
   };
 
   const handleSaveAI = () => {
@@ -528,7 +531,7 @@ export const SettingsPage: React.FC = () => {
           <div className="flex flex-wrap gap-2.5">
             <Button type="button" variant="secondary" size="sm" onClick={handleExport}>
               <Download className="w-3.5 h-3.5" />
-              <span>{isAr ? 'تصدير JSON (10 جداول)' : 'Export JSON (10 tables)'}</span>
+              <span>{isAr ? 'تصدير JSON (12 جدولاً)' : 'Export JSON (12 tables)'}</span>
             </Button>
             <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
               <Upload className="w-3.5 h-3.5" />
@@ -628,8 +631,8 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setConfirmReplace(e.target.checked)}
                     label={
                       isAr
-                        ? 'أفهم أن خيار الاستبدال سيمسح جميع الجداول الحالية (10 جداول) ويستبدلها بهذه النسخة بشكل ذرّي.'
-                        : 'I confirm that replacing will clear all 10 local tables and substitute this backup atomically.'
+                        ? 'أفهم أن خيار الاستبدال سيمسح جميع الجداول الحالية (12 جدولاً) ويستبدلها بهذه النسخة بشكل ذرّي.'
+                        : 'I confirm that replacing will clear all 12 local tables and substitute this backup atomically.'
                     }
                   />
                 </Alert>

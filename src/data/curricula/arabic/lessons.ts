@@ -208,12 +208,12 @@ export const ARABIC_LESSONS: Lesson[] = [
       {
         id: 'ar-l2-s2',
         kind: 'visual-alphabet',
-        title: { en: 'Complete Alphabet Reference (س through ي)', ar: 'بقية الحروف العربية' },
+        title: { en: 'Complete Alphabet Reference (ز through ي)', ar: 'بقية الحروف العربية (من ز إلى ي)' },
         body: {
-          en: 'Tap any letter to hear its name and inspect its forms, including emphatic consonants ص ض ط ظ.',
-          ar: 'استعرض بقية الحروف بما فيها حروف الإطباق.',
+          en: 'Tap any letter to hear its name and inspect its forms, including zāy (ز) and emphatic consonants ص ض ط ظ.',
+          ar: 'استعرض بقية الحروف من الزاي إلى الياء بما فيها حروف الإطباق.',
         },
-        letters: ARABIC_ALPHABET.slice(11),
+        letters: ARABIC_ALPHABET.slice(10),
       },
     ],
     exercises: [

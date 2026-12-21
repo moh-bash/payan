@@ -127,6 +127,37 @@ export interface MatchingPair {
   right: string;
 }
 
+export type LearningSkill =
+  | 'script'
+  | 'vocabulary'
+  | 'grammar'
+  | 'listening'
+  | 'reading'
+  | 'speaking'
+  | 'syntax';
+
+export type LessonStageId =
+  | 'warmup'
+  | 'learn'
+  | 'explore'
+  | 'practice'
+  | 'use-it'
+  | 'review';
+
+export type LessonCompletionStatus =
+  | 'not-started'
+  | 'in-progress'
+  | 'completed'
+  | 'needs-review';
+
+export type MistakeCategory =
+  | 'vocab-recognition'
+  | 'listening-comprehension'
+  | 'sentence-order'
+  | 'grammar-rule'
+  | 'diacritics-script'
+  | 'pronunciation';
+
 export interface Exercise {
   id: string;
   type: ExerciseType;
@@ -146,6 +177,17 @@ export interface Exercise {
   blankSentence?: string; // Contains "___"
   contextLines?: { speaker: string; text: string; translation: string }[];
   sampleAnswer?: string;
+  // Enhanced pedagogical & analytics metadata (optional for backward compatibility)
+  skill?: LearningSkill;
+  conceptKey?: string;
+  relatedVocabIds?: string[];
+  wrongOptionReasons?: Record<string, LocalizedText>;
+  preserveTashkeel?: boolean;
+  exampleSentence?: {
+    target: string;
+    transliteration?: string;
+    translation: string;
+  };
 }
 
 export interface LetterCard {
@@ -214,6 +256,8 @@ export interface Lesson {
   exercises: Exercise[];
   summary: LocalizedText;
   nextLessonId?: string;
+  prerequisites?: string[];
+  reviewThreshold?: number;
 }
 
 export interface CurriculumUnit {
@@ -342,6 +386,73 @@ export interface LessonProgress {
   attempts: number;
   lastCompletedAt?: string;
   timeSpentSeconds: number;
+  lastScore?: number;
+  lastAttemptAt?: string;
+  needsReview?: boolean;
+  xpAwardedTotal?: number;
+  rewardedAttemptIds?: string[];
+}
+
+export interface StoredExerciseAnswer {
+  exerciseId: string;
+  exerciseType: ExerciseType;
+  selectedOptionId?: string;
+  textAnswer?: string;
+  orderedWords?: string[];
+  matchedIds?: string[];
+  transcript?: string;
+  submittedValue?: string;
+  isCorrect: boolean;
+  firstAttemptCorrect: boolean;
+  attempts: number;
+  matchKind?: 'exact' | 'normalized-tashkeel' | 'variant' | 'empty' | 'diacritic-mismatch' | 'near-miss' | 'incorrect';
+  diacriticWarning?: boolean;
+  mistakeCategory?: MistakeCategory;
+  submittedAt: string;
+}
+
+export interface LessonSessionMetadata {
+  showDiacritics?: boolean;
+  showTransliteration?: boolean;
+  stageHintSeen?: boolean;
+  activeAttemptId?: string;
+  lastStageId?: LessonStageId;
+  unlockedByOverride?: boolean;
+}
+
+export interface LessonSession {
+  lessonId: string;
+  currentStepIndex: number;
+  completedSectionIds: string[];
+  exerciseAnswers: Record<string, StoredExerciseAnswer>;
+  /** First-attempt correctness per exerciseId (used for fair bounded scoring) */
+  exerciseResults: Record<string, boolean>;
+  /** Most recent correctness per exerciseId (reflects retries) */
+  latestResults?: Record<string, boolean>;
+  startedAt: string;
+  lastActivityAt: string;
+  timeSpentSeconds: number;
+  completionStatus: LessonCompletionStatus;
+  currentAttempt: number;
+  lastCompletedAttempt?: number;
+  mistakeExerciseIds?: string[];
+  metadata?: LessonSessionMetadata;
+}
+
+export interface ExerciseAttemptRecord {
+  id?: number;
+  lessonId: string;
+  attemptNumber: number;
+  exerciseId: string;
+  exerciseType: ExerciseType;
+  skill: LearningSkill;
+  conceptKey?: string;
+  relatedVocabIds?: string[];
+  isCorrect: boolean;
+  submittedAnswer: string;
+  mistakeCategory?: MistakeCategory;
+  timeSpentMs?: number;
+  timestamp: string;
 }
 
 export interface ActivityLog {
@@ -414,3 +525,6 @@ export interface GeneratedAIItem {
   payload: unknown;
   flaggedIssue?: string;
 }
+
+export * from './curriculum';
+export * from './assessment';
