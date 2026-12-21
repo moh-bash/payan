@@ -16,6 +16,32 @@ export function listVoicesForLang(langPrefix: 'ar' | 'en'): TTSVoiceOption[] {
     .map((v) => ({ name: v.name, lang: v.lang, localService: v.localService }));
 }
 
+export interface AudioSupportStatus {
+  supported: boolean;
+  arabicVoiceCount: number;
+  hasArabicVoice: boolean;
+  speechRecognitionNote: 'unavailable-in-phase-5';
+}
+
+/**
+ * Reports actual browser TTS capability without assuming identical Arabic voices across devices.
+ * Does not claim speech recognition or pronunciation grading.
+ */
+export function getAudioSupportStatus(): AudioSupportStatus {
+  const supported = isTTSSupported();
+  const arVoices = supported ? listVoicesForLang('ar') : [];
+  return {
+    supported,
+    arabicVoiceCount: arVoices.length,
+    hasArabicVoice: arVoices.length > 0,
+    speechRecognitionNote: 'unavailable-in-phase-5',
+  };
+}
+
+export function hasArabicVoice(): boolean {
+  return getAudioSupportStatus().hasArabicVoice;
+}
+
 export function stopSpeaking(): void {
   if (!isTTSSupported()) return;
   try {

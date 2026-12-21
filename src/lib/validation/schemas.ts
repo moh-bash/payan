@@ -229,6 +229,106 @@ export const VocabItemSchema = z.object({
   nextReviewDate: z.string().optional(),
   source: z.enum(['curriculum', 'user', 'ai']).optional(),
   createdAt: z.string().optional(),
+  normalizedWord: z.string().optional(),
+  verified: z.boolean().optional(),
+  root: z.string().optional(),
+  singular: z.string().optional(),
+  pluralForms: z.array(z.string()).optional(),
+  feminineForm: z.string().optional(),
+  masculineForm: z.string().optional(),
+  synonyms: z.array(z.string()).optional(),
+  antonyms: z.array(z.string()).optional(),
+  collocations: z.array(z.string()).optional(),
+  wordPattern: z.string().optional(),
+  grammarNote: z
+    .object({
+      en: z.string(),
+      ar: z.string(),
+      fr: z.string().optional(),
+      es: z.string().optional(),
+    })
+    .optional(),
+  variety: z.enum(['msa', 'egyptian', 'levantine', 'gulf', 'maghrebi', 'classical']).optional(),
+  register: z.enum(['neutral', 'formal', 'polite', 'informal', 'literary', 'religious', 'colloquial']).optional(),
+  frequency: z.enum(['core', 'common', 'expanding']).optional(),
+  senses: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        gloss: z.object({
+          en: z.string(),
+          ar: z.string(),
+          fr: z.string().optional(),
+          es: z.string().optional(),
+        }),
+        partOfSpeech: z.string().optional(),
+        exampleSentence: z.string().optional(),
+        exampleTranslation: z
+          .object({
+            en: z.string(),
+            ar: z.string(),
+            fr: z.string().optional(),
+            es: z.string().optional(),
+          })
+          .optional(),
+        register: z.enum(['neutral', 'formal', 'polite', 'informal', 'literary', 'religious', 'colloquial']).optional(),
+        note: z
+          .object({
+            en: z.string(),
+            ar: z.string(),
+            fr: z.string().optional(),
+            es: z.string().optional(),
+          })
+          .optional(),
+      })
+    )
+    .optional(),
+  sourceLessonId: z.string().optional(),
+  acquisitionStage: z.enum(['encountered', 'saved', 'practiced', 'reviewed']).optional(),
+  encounterCount: z.number().int().min(0).optional(),
+  relatedLessonIds: z.array(z.string()).optional(),
+  relatedDialogueIds: z.array(z.string()).optional(),
+  conceptKeys: z.array(z.string()).optional(),
+  firstLearnedAt: z.string().optional(),
+  lapseCount: z.number().int().min(0).optional(),
+  recallConfidence: z.number().min(0).max(100).optional(),
+  reviewHistory: z
+    .array(
+      z.object({
+        at: z.string().min(8),
+        quality: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+        intervalDays: z.number().min(0),
+        easeFactor: z.number().min(1.0).max(5.0),
+        mode: z
+          .enum(['flashcard', 'recognition', 'recall', 'listening', 'spelling', 'sentence-construction', 'contextual'])
+          .optional(),
+      })
+    )
+    .optional(),
+  imageMeta: z
+    .object({
+      assetKey: z.string().optional(),
+      alt: z.object({
+        en: z.string(),
+        ar: z.string(),
+        fr: z.string().optional(),
+        es: z.string().optional(),
+      }),
+      source: z.string().optional(),
+      license: z.string().optional(),
+      attribution: z.string().optional(),
+      senseId: z.string().optional(),
+    })
+    .optional(),
+  audioMeta: z
+    .object({
+      kind: z.enum(['tts', 'recorded']),
+      lang: z.literal('ar-SA'),
+      url: z.string().optional(),
+      attribution: z.string().optional(),
+      cacheKey: z.string().optional(),
+    })
+    .optional(),
 });
 
 export const ActivityLogSchema = z.object({
@@ -269,6 +369,30 @@ export const ConversationHistoryRecordSchema = z.object({
   completed: z.boolean(),
   mode: z.enum(['guided', 'free']),
   lastPracticedAt: z.string().min(8),
+  status: z
+    .enum(['not-started', 'started', 'in-progress', 'completed', 'needs-practice', 'strong-performance'])
+    .optional(),
+  startedAt: z.string().optional(),
+  currentTurnIndex: z.number().int().min(0).optional(),
+  rolePlayCharacterIds: z.array(z.string()).optional(),
+  rolePlayCompleted: z.boolean().optional(),
+  comprehensionScore: z.number().min(0).max(100).optional(),
+  activityScore: z.number().min(0).max(100).optional(),
+  activityResults: z
+    .record(
+      z.string(),
+      z.object({
+        isCorrect: z.boolean(),
+        score: z.number().min(0).max(100),
+        attempts: z.number().int().min(1),
+        answeredAt: z.string(),
+      })
+    )
+    .optional(),
+  difficultExpressions: z.array(z.string()).optional(),
+  savedVocabIds: z.array(z.string()).optional(),
+  listeningCompleted: z.boolean().optional(),
+  attempts: z.number().int().min(0).optional(),
 });
 
 export const GeneratedAIItemSchema = z.object({
@@ -416,10 +540,23 @@ export const AIVocabSetSchema = z.object({
       z.object({
         word: z.string().min(1),
         translation: z.string().min(1),
+        translations: z
+          .object({
+            en: z.string().optional(),
+            fr: z.string().optional(),
+            es: z.string().optional(),
+          })
+          .optional(),
         pronunciation: z.string().optional().default(''),
         partOfSpeech: z.string().optional().default('noun'),
         exampleSentence: z.string().optional().default(''),
         exampleTranslation: z.string().optional().default(''),
+        root: z.string().optional(),
+        grammarNote: z.string().optional(),
+        relatedWords: z.array(z.string()).optional(),
+        register: z.enum(['neutral', 'formal', 'polite', 'informal', 'literary', 'religious', 'colloquial']).optional(),
+        imageUrl: z.string().optional(),
+        audioUrl: z.string().optional(),
       })
     )
     .min(1)

@@ -59,6 +59,7 @@ export interface UICopyDictionary {
     reading: string;
     listening: string;
     conversations: string;
+    studio: string;
     aiTutor: string;
     progress: string;
     settings: string;
@@ -123,6 +124,7 @@ export const UI_COPY: Record<UILanguage, UICopyDictionary> = {
       reading: 'Reading',
       listening: 'Listening',
       conversations: 'Conversations',
+      studio: 'Visual Lab',
       aiTutor: 'AI Tutor',
       progress: 'Progress',
       settings: 'Settings',
@@ -185,6 +187,7 @@ export const UI_COPY: Record<UILanguage, UICopyDictionary> = {
       reading: 'Lecture',
       listening: 'Écoute',
       conversations: 'Conversations',
+      studio: 'Labo visuel',
       aiTutor: 'Tuteur IA',
       progress: 'Progrès',
       settings: 'Paramètres',
@@ -247,6 +250,7 @@ export const UI_COPY: Record<UILanguage, UICopyDictionary> = {
       reading: 'Lectura',
       listening: 'Escucha',
       conversations: 'Conversaciones',
+      studio: 'Laboratorio visual',
       aiTutor: 'Tutor IA',
       progress: 'Progreso',
       settings: 'Ajustes',
@@ -309,6 +313,7 @@ export const UI_COPY: Record<UILanguage, UICopyDictionary> = {
       reading: 'القراءة',
       listening: 'الاستماع',
       conversations: 'المحادثات',
+      studio: 'المختبر البصري',
       aiTutor: 'المساعد الذكي',
       progress: 'التقدم والإحصاءات',
       settings: 'الإعدادات',

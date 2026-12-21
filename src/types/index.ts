@@ -31,6 +31,7 @@ export type RouteId =
   | 'reading'
   | 'listening'
   | 'conversations'
+  | 'studio'
   | 'ai-tutor'
   | 'progress'
   | 'settings'
@@ -100,6 +101,35 @@ export interface VocabItem {
   nextReviewDate?: string;
   source?: 'curriculum' | 'user' | 'ai';
   createdAt?: string;
+  // Phase 4 optional linguistic, contextual, scheduling & media fields (backward-compatible)
+  normalizedWord?: string;
+  verified?: boolean;
+  root?: string;
+  singular?: string;
+  pluralForms?: string[];
+  feminineForm?: string;
+  masculineForm?: string;
+  synonyms?: string[];
+  antonyms?: string[];
+  collocations?: string[];
+  wordPattern?: string;
+  grammarNote?: LocalizedText;
+  variety?: import('./vocabulary').VocabVariety;
+  register?: import('./vocabulary').VocabRegister;
+  frequency?: 'core' | 'common' | 'expanding';
+  senses?: import('./vocabulary').VocabSense[];
+  sourceLessonId?: string;
+  acquisitionStage?: import('./vocabulary').VocabAcquisitionStage;
+  encounterCount?: number;
+  relatedLessonIds?: string[];
+  relatedDialogueIds?: string[];
+  conceptKeys?: string[];
+  firstLearnedAt?: string;
+  lapseCount?: number;
+  recallConfidence?: number;
+  reviewHistory?: import('./vocabulary').VocabReviewEntry[];
+  imageMeta?: import('./vocabulary').VocabMediaImageMeta;
+  audioMeta?: import('./vocabulary').VocabMediaAudioMeta;
 }
 
 export type ExerciseType =
@@ -528,3 +558,5 @@ export interface GeneratedAIItem {
 
 export * from './curriculum';
 export * from './assessment';
+export * from './vocabulary';
+export * from './scenarios';

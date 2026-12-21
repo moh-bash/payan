@@ -617,19 +617,41 @@ export async function importBackupData(
         }
       }
 
-      // 8. Conversation History
+      // 8. Conversation History (preserve optional Phase 6 scenario progress fields)
       for (const incoming of payload.conversationHistory) {
         const existing = await targetDb.conversationHistory.get(incoming.id);
         if (!existing) {
           await targetDb.conversationHistory.put(incoming);
           results.conversationHistory.inserted += 1;
         } else {
+          const incomingNewer = incoming.lastPracticedAt > existing.lastPracticedAt;
           await targetDb.conversationHistory.put({
+            ...(incomingNewer ? existing : incoming),
+            ...(incomingNewer ? incoming : existing),
             id: incoming.id,
             completed: existing.completed || incoming.completed,
-            mode: incoming.lastPracticedAt > existing.lastPracticedAt ? incoming.mode : existing.mode,
-            lastPracticedAt:
-              incoming.lastPracticedAt > existing.lastPracticedAt ? incoming.lastPracticedAt : existing.lastPracticedAt,
+            mode: incomingNewer ? incoming.mode : existing.mode,
+            lastPracticedAt: incomingNewer ? incoming.lastPracticedAt : existing.lastPracticedAt,
+            rolePlayCompleted: Boolean(existing.rolePlayCompleted || incoming.rolePlayCompleted) || undefined,
+            listeningCompleted: Boolean(existing.listeningCompleted || incoming.listeningCompleted) || undefined,
+            activityScore:
+              Math.max(existing.activityScore ?? 0, incoming.activityScore ?? 0) ||
+              existing.activityScore ||
+              incoming.activityScore,
+            comprehensionScore:
+              Math.max(existing.comprehensionScore ?? 0, incoming.comprehensionScore ?? 0) ||
+              existing.comprehensionScore ||
+              incoming.comprehensionScore,
+            attempts: Math.max(existing.attempts ?? 0, incoming.attempts ?? 0) || undefined,
+            savedVocabIds: Array.from(
+              new Set([...(existing.savedVocabIds ?? []), ...(incoming.savedVocabIds ?? [])])
+            ),
+            difficultExpressions: Array.from(
+              new Set([...(existing.difficultExpressions ?? []), ...(incoming.difficultExpressions ?? [])])
+            ),
+            rolePlayCharacterIds: Array.from(
+              new Set([...(existing.rolePlayCharacterIds ?? []), ...(incoming.rolePlayCharacterIds ?? [])])
+            ),
           });
           results.conversationHistory.updated += 1;
         }

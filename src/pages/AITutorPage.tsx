@@ -5,12 +5,12 @@ import { INTERFACE_LANGUAGES, UI_COPY } from '../config/i18n';
 import { callAIProvider, checkServerGeminiStatus, extractJsonFromText } from '../lib/ai/adapters';
 import {
   AIGrammarResponseSchema,
-  AIVocabSetSchema,
   AIWritingFeedbackSchema,
   type AIGrammarResponse,
-  type AIVocabSet,
   type AIWritingFeedback,
 } from '../lib/validation/schemas';
+import { buildAIVocabItem, validateAIGeneratedVocabSet } from '../lib/vocabulary/aiValidation';
+import type { ValidatedAIVocabResult } from '../types';
 import { getSavedAIApiKey, useAppStore } from '../stores/useAppStore';
 
 export const AITutorPage: React.FC = () => {
@@ -34,7 +34,7 @@ export const AITutorPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [vocabResult, setVocabResult] = useState<AIVocabSet | null>(null);
+  const [vocabResult, setVocabResult] = useState<ValidatedAIVocabResult | null>(null);
   const [grammarResult, setGrammarResult] = useState<AIGrammarResponse | null>(null);
   const [writingResult, setWritingResult] = useState<AIWritingFeedback | null>(null);
   const [lastSavedId, setLastSavedId] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export const AITutorPage: React.FC = () => {
 
     let systemPrompt = '';
     if (tool === 'vocab') {
-      systemPrompt = `You are a ${targetLangName} curriculum designer. Return ONLY strict JSON matching {"title":"string","topic":"string","words":[{"word":"string","translation":"string","pronunciation":"string","partOfSpeech":"string","exampleSentence":"string","exampleTranslation":"string"}]}. Generate 6 accurate ${targetLangName} words about the topic with ${nativeLangName} translations and example translations.`;
+      systemPrompt = `You are a ${targetLangName} curriculum designer. Return ONLY strict JSON matching {"title":"string","topic":"string","words":[{"word":"string","translation":"string","pronunciation":"string","partOfSpeech":"string","exampleSentence":"string","exampleTranslation":"string","root":"string","grammarNote":"string"}]}. Generate 6 accurate ${targetLangName} words about the topic with ${nativeLangName} translations and example translations. Do NOT invent image or audio URLs.`;
     } else if (tool === 'grammar') {
       systemPrompt = `You are an expert ${targetLangName} grammar teacher explaining in ${nativeLangName}. Return ONLY strict JSON matching {"summary":"string","rule":"string","examples":[{"target":"string","translation":"string","note":"string"}],"commonMistakes":["string"],"practiceQuestion":{"prompt":"string","answer":"string"}}.`;
     } else {
@@ -94,7 +94,11 @@ export const AITutorPage: React.FC = () => {
       const parsedJson = extractJsonFromText(res.text);
       const id = `ai-${Date.now()}`;
       if (tool === 'vocab') {
-        const valid = AIVocabSetSchema.parse(parsedJson);
+        const valid = validateAIGeneratedVocabSet(parsedJson);
+        if (!valid.ok) {
+          setError(valid.error ?? 'The AI response did not contain valid Arabic vocabulary.');
+          return;
+        }
         setVocabResult(valid);
         await saveAIItem({ id, createdAt: new Date().toISOString(), kind: 'vocabulary', targetLanguage: 'ar', title: valid.title, payload: valid });
       } else if (tool === 'grammar') {
@@ -238,33 +242,43 @@ export const AITutorPage: React.FC = () => {
             ) : undefined
           }
         >
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Badge tone="warn">{isAr ? 'مُولّد بالذكاء الاصطناعي · غير مُتحقق منه بعد' : 'AI-generated · Unverified'}</Badge>
+            {vocabResult.rejectedCount > 0 && (
+              <span className="text-xs text-[var(--ink-muted)]">
+                {isAr
+                  ? `تم استبعاد ${vocabResult.rejectedCount} مدخل غير صالح.`
+                  : `${vocabResult.rejectedCount} invalid entr${vocabResult.rejectedCount === 1 ? 'y' : 'ies'} filtered out.`}
+              </span>
+            )}
+          </div>
+          {vocabResult.warnings.length > 0 && (
+            <Alert tone="warn" className="mb-3 text-xs">
+              {vocabResult.warnings.join(' ')}
+            </Alert>
+          )}
           <div className="grid sm:grid-cols-2 gap-3">
             {vocabResult.words.map((w, i) => (
-              <Card key={i} className="p-3.5 space-y-1">
+              <Card key={w.normalizedWord || i} className="p-3.5 space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span dir="rtl" className="font-arabic text-lg font-semibold text-[var(--ink)]">{w.word}</span>
                   <span className="text-xs text-[var(--sky)]">{w.translation}</span>
                 </div>
-                {w.pronunciation && <p className="text-xs font-mono-data text-[var(--ink-muted)]">{w.pronunciation}</p>}
-                {w.exampleSentence && <p dir="rtl" className="font-arabic text-sm text-[var(--ink-secondary)] pt-1">{w.exampleSentence}</p>}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {w.pronunciation && <span className="text-xs font-mono-data text-[var(--ink-muted)]">{w.pronunciation}</span>}
+                  {w.root && <Badge tone="mute">{isAr ? `الجذر: ${w.root}` : `Root: ${w.root}`}</Badge>}
+                </div>
+                {w.exampleSentence && <p dir="rtl" className="font-arabic text-sm text-[var(--ink-secondary)] pt-0.5">{w.exampleSentence}</p>}
+                {w.exampleTranslation && <p className="text-xs text-[var(--ink-muted)]">{w.exampleTranslation}</p>}
+                {w.grammarNote && <p className="text-xs text-[var(--ink-secondary)] italic">{w.grammarNote}</p>}
                 <Button
                   type="button"
                   variant="ghost-success"
                   size="sm"
                   onClick={() =>
-                    saveVocabularyWord({
-                      id: `ai-ar-${Date.now()}-${i}`,
-                      word: w.word,
-                      translation: w.translation,
-                      targetLanguage: 'ar',
-                      pronunciation: w.pronunciation,
-                      partOfSpeech: w.partOfSpeech,
-                      exampleSentence: w.exampleSentence,
-                      exampleTranslation: w.exampleTranslation,
-                      level: profile?.currentLevel ?? 'A1',
-                      topic: vocabResult.topic,
-                      source: 'ai',
-                    })
+                    saveVocabularyWord(
+                      buildAIVocabItem(w, vocabResult.topic, profile?.currentLevel ?? 'A1', i)
+                    )
                   }
                   className="mt-1"
                 >

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, BookOpen, Compass, Headphones, Languages, MessageSquare, Search } from 'lucide-react';
 import { resolveLocalizedText, UI_COPY } from '../config/i18n';
 import { ALL_LESSONS, CONVERSATION_SCENARIOS, CURRICULUM_VOCAB, LISTENING_TRACKS, READING_PASSAGES } from '../data';
+import { COMMUNICATION_SCENARIOS } from '../data/scenarios/library';
 import { useAppStore } from '../stores/useAppStore';
 
 export const SearchPage: React.FC = () => {
@@ -13,13 +14,14 @@ export const SearchPage: React.FC = () => {
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const allConvos = [...COMMUNICATION_SCENARIOS, ...CONVERSATION_SCENARIOS];
     if (!q) {
       return {
         lessons: ALL_LESSONS.slice(0, 4),
         vocab: CURRICULUM_VOCAB.slice(0, 6),
         readings: READING_PASSAGES.slice(0, 2),
         listening: LISTENING_TRACKS.slice(0, 2),
-        convos: CONVERSATION_SCENARIOS,
+        convos: allConvos.slice(0, 8),
       };
     }
     return {
@@ -45,8 +47,12 @@ export const SearchPage: React.FC = () => {
           t.title.ar.includes(q) ||
           t.topic.toLowerCase().includes(q)
       ),
-      convos: CONVERSATION_SCENARIOS.filter(
-        (c) => c.title.en.toLowerCase().includes(q) || c.title.ar.includes(q)
+      convos: allConvos.filter(
+        (c) =>
+          c.title.en.toLowerCase().includes(q) ||
+          c.title.ar.includes(q) ||
+          (c.title.fr?.toLowerCase().includes(q) ?? false) ||
+          (c.title.es?.toLowerCase().includes(q) ?? false)
       ),
     };
   }, [query]);

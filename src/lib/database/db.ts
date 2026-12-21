@@ -7,6 +7,7 @@ import type {
   LegacyArchiveRecord,
   LessonProgress,
   LessonSession,
+  ScenarioProgressRecordData,
   UserProfile,
   VocabItem,
 } from '../../types';
@@ -47,7 +48,7 @@ export interface ListeningHistoryRecord {
   lastListenedAt: string;
 }
 
-export interface ConversationHistoryRecord {
+export interface ConversationHistoryRecord extends ScenarioProgressRecordData {
   id: string; // scenarioId
   completed: boolean;
   mode: 'guided' | 'free';

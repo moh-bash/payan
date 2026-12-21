@@ -23,12 +23,16 @@ import {
   type LessonSession,
   type LevelCode,
   type RouteId,
+  type ScenarioProgressRecordData,
+  type ScenarioProgressStatus,
   type ThemeMode,
   type TranslationProviderConfig,
   type UILanguage,
   type UserProfile,
   type VocabItem,
+  type VocabPracticeActivityType,
 } from '../types';
+import { normalizeVocabEntry } from '../lib/vocabulary/service';
 
 export interface CompleteLessonInput {
   lessonId: string;
@@ -195,12 +199,24 @@ interface AppState {
   saveVocabularyWord: (item: Omit<VocabItem, 'status' | 'interval' | 'easeFactor' | 'repetitions' | 'correctCount' | 'incorrectCount' | 'nextReviewDate' | 'createdAt'>) => Promise<void>;
   toggleFavoriteWord: (wordId: string) => Promise<void>;
   deleteVocabularyWord: (wordId: string) => Promise<void>;
-  reviewVocabularyWord: (wordId: string, quality: ReviewQuality) => Promise<void>;
+  reviewVocabularyWord: (wordId: string, quality: ReviewQuality, mode?: VocabPracticeActivityType | 'flashcard') => Promise<void>;
 
   toggleBookmark: (kind: BookmarkRecord['kind'], refId: string, title: string) => Promise<void>;
   recordReadingCompletion: (passageId: string, title: string, score: number) => Promise<void>;
   recordListeningCompletion: (trackId: string, title: string, score: number) => Promise<void>;
   recordConversationCompletion: (scenarioId: string, title: string, mode: 'guided' | 'free') => Promise<void>;
+  updateScenarioProgress: (scenarioId: string, patch: Partial<ScenarioProgressRecordData>) => Promise<void>;
+  recordScenarioCompletion: (
+    scenarioId: string,
+    title: string,
+    summary: {
+      status: ScenarioProgressStatus;
+      activityScore?: number;
+      comprehensionScore?: number;
+      rolePlayCompleted?: boolean;
+      difficultExpressions?: string[];
+    }
+  ) => Promise<void>;
   saveAssessmentResult: (result: AssessmentResult) => Promise<AssessmentHistoryRecord>;
 
   saveAIConfig: (config: AIProviderConfig) => void;
@@ -366,7 +382,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             : null,
     });
     if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
   },
 
@@ -751,7 +767,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
     const { direction: _dropDir, ...cleanItem } = item;
-    const newItem: VocabItem = {
+    const baseItem: VocabItem = {
       ...cleanItem,
       targetLanguage: TARGET_LANGUAGE,
       favorite: item.favorite ?? false,
@@ -761,9 +777,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       repetitions: 0,
       correctCount: 0,
       incorrectCount: 0,
+      lapseCount: 0,
+      recallConfidence: 0,
+      reviewHistory: [],
+      acquisitionStage: item.acquisitionStage ?? 'saved',
+      encounterCount: (item.encounterCount ?? 0) + 1,
       nextReviewDate: new Date().toISOString(),
       createdAt: new Date().toISOString(),
     };
+    const newItem = normalizeVocabEntry(baseItem);
     await db.vocabulary.put(newItem);
     set((s) => ({ vocabulary: [newItem, ...s.vocabulary] }));
     get().pushToast(
@@ -795,10 +817,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
   },
 
-  reviewVocabularyWord: async (wordId, quality) => {
+  reviewVocabularyWord: async (wordId, quality, mode = 'flashcard') => {
     const item = get().vocabulary.find((v) => v.id === wordId);
     if (!item) return;
-    const patch = calculateNextReview(item, quality);
+    const patch = calculateNextReview(item, quality, { mode });
     const updated: VocabItem = { ...item, ...patch };
 
     const log: ActivityLog = {
@@ -947,6 +969,85 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (profile) {
         const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
         nextProfile = { ...profile, xp: profile.xp + 30, ...streak };
+        await db.profile.put(nextProfile);
+      }
+    });
+    set((s) => ({
+      conversationHistory: { ...s.conversationHistory, [scenarioId]: rec },
+      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+      profile: nextProfile ?? s.profile,
+    }));
+  },
+
+  updateScenarioProgress: async (scenarioId, patch) => {
+    const nowIso = new Date().toISOString();
+    const existing = get().conversationHistory[scenarioId];
+    const next: ConversationHistoryRecord = {
+      id: scenarioId,
+      completed: existing?.completed ?? false,
+      mode: existing?.mode ?? 'guided',
+      lastPracticedAt: nowIso,
+      startedAt: existing?.startedAt ?? nowIso,
+      status: patch.status ?? existing?.status ?? 'in-progress',
+      currentTurnIndex: patch.currentTurnIndex ?? existing?.currentTurnIndex ?? 0,
+      rolePlayCharacterIds: patch.rolePlayCharacterIds ?? existing?.rolePlayCharacterIds,
+      rolePlayCompleted: patch.rolePlayCompleted ?? existing?.rolePlayCompleted,
+      comprehensionScore: patch.comprehensionScore ?? existing?.comprehensionScore,
+      activityScore: patch.activityScore ?? existing?.activityScore,
+      activityResults: patch.activityResults
+        ? { ...(existing?.activityResults ?? {}), ...patch.activityResults }
+        : existing?.activityResults,
+      difficultExpressions: patch.difficultExpressions ?? existing?.difficultExpressions,
+      savedVocabIds: patch.savedVocabIds
+        ? Array.from(new Set([...(existing?.savedVocabIds ?? []), ...patch.savedVocabIds]))
+        : existing?.savedVocabIds,
+      listeningCompleted: patch.listeningCompleted ?? existing?.listeningCompleted,
+      attempts: patch.attempts ?? existing?.attempts ?? 1,
+    };
+    await db.conversationHistory.put(next);
+    set((s) => ({
+      conversationHistory: { ...s.conversationHistory, [scenarioId]: next },
+    }));
+  },
+
+  recordScenarioCompletion: async (scenarioId, title, summary) => {
+    const nowIso = new Date().toISOString();
+    const existing = get().conversationHistory[scenarioId];
+    const isFirstCompletion = !existing?.completed;
+    const xpEarned = isFirstCompletion ? 35 : 5;
+    const rec: ConversationHistoryRecord = {
+      ...existing,
+      id: scenarioId,
+      completed: true,
+      mode: existing?.mode ?? 'guided',
+      lastPracticedAt: nowIso,
+      startedAt: existing?.startedAt ?? nowIso,
+      status: summary.status,
+      activityScore: summary.activityScore ?? existing?.activityScore,
+      comprehensionScore: summary.comprehensionScore ?? existing?.comprehensionScore,
+      rolePlayCompleted: summary.rolePlayCompleted ?? existing?.rolePlayCompleted,
+      difficultExpressions: summary.difficultExpressions ?? existing?.difficultExpressions,
+      attempts: (existing?.attempts ?? 0) + 1,
+    };
+    const log: ActivityLog = {
+      date: formatLocalDate(),
+      timestamp: nowIso,
+      kind: 'conversation',
+      title,
+      xpEarned,
+      minutesSpent: 8,
+      score: summary.activityScore,
+    };
+    let savedLog: ActivityLog = log;
+    let nextProfile: UserProfile | null = null;
+    await db.transaction('rw', [db.conversationHistory, db.activityLogs, db.profile], async () => {
+      await db.conversationHistory.put(rec);
+      const id = await db.activityLogs.add(log);
+      savedLog = { ...log, id };
+      const profile = await db.profile.get('default');
+      if (profile) {
+        const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+        nextProfile = { ...profile, xp: profile.xp + xpEarned, ...streak };
         await db.profile.put(nextProfile);
       }
     });

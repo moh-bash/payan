@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Island,
   Shell,
@@ -16,6 +17,7 @@ import {
   Headphones,
   Home,
   Languages,
+  Layers,
   Menu,
   MessageSquare,
   RotateCw,
@@ -45,6 +47,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const isOnline = useOnlineStatus();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
 
   const uiLang = profile?.nativeLanguage ?? 'en';
   const copy = UI_COPY[uiLang];
@@ -59,6 +62,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   ];
 
   const practiceNav: { id: RouteId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'studio', label: copy.nav.studio, icon: Layers },
     { id: 'reading', label: copy.nav.reading, icon: BookOpen },
     { id: 'listening', label: copy.nav.listening, icon: Headphones },
     { id: 'conversations', label: copy.nav.conversations, icon: MessageSquare },
@@ -210,7 +214,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   );
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen overflow-x-clip">
       <Shell sidebar={sidebar} topbar={topbar} contentClassName="ins-stack max-w-[1240px] w-full mx-auto">
         {!isOnline && (
           <div className="ins-alert ins-alert--warn flex items-center gap-2 text-xs font-medium">
@@ -262,63 +266,82 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
       </nav>
 
       {/* Mobile Full Navigation Sheet */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            onClick={() => setMobileMenuOpen(false)}
-            className="absolute inset-0 bg-black/40 backdrop-blur-[2px] cursor-pointer"
-          />
-          <div className="relative z-10 rounded-t-3xl bg-[var(--surface-solid)] border-t border-[var(--border)] px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] max-h-[82vh] overflow-y-auto space-y-4">
-            <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto" aria-hidden="true" />
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-sm text-[var(--ink)]">{copy.common.allSections}</span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="ins-close ins-close--sm"
-                aria-label={copy.common.close}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {allNav.map((item) => {
-                const Icon = item.icon;
-                const active = route === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      navigate(item.id);
-                    }}
-                    className={`ins-btn ins-btn--sm justify-start ${
-                      active ? 'ins-btn--primary' : 'ins-btn--secondary'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="pt-3 border-t border-[var(--border)] flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  navigate('settings');
-                }}
-                className="ins-btn ins-btn--secondary ins-btn--sm flex-1"
-              >
-                {copy.common.interfaceLanguage}: {langMeta.code.toUpperCase()}
-              </button>
-              <PWAInstallButton className="flex-1 justify-center" />
-            </div>
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
+            <motion.button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setMobileMenuOpen(false)}
+              initial={shouldReduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+              className="absolute inset-0 bg-black/40 backdrop-blur-[2px] cursor-pointer"
+            />
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={copy.common.allSections}
+              initial={shouldReduceMotion ? false : { y: '100%' }}
+              animate={{ y: 0 }}
+              exit={shouldReduceMotion ? undefined : { y: '100%' }}
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+              }
+              className="relative z-10 rounded-t-3xl bg-[var(--surface-solid)] border-t border-[var(--border)] px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] max-h-[82vh] overflow-y-auto space-y-4 shadow-2xl"
+            >
+              <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto" aria-hidden="true" />
+              <div className="flex items-center justify-between pt-1">
+                <span className="font-semibold text-sm text-[var(--ink)]">{copy.common.allSections}</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="ins-close ins-close--sm"
+                  aria-label={copy.common.close}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {allNav.map((item) => {
+                  const Icon = item.icon;
+                  const active = route === item.id || (item.id === 'path' && route === 'lesson');
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        navigate(item.id);
+                      }}
+                      className={`ins-btn ins-btn--sm justify-start min-h-[44px] active:scale-[0.98] transition-transform ${
+                        active ? 'ins-btn--primary' : 'ins-btn--secondary'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="pt-3 border-t border-[var(--border)] flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    navigate('settings');
+                  }}
+                  className="ins-btn ins-btn--secondary ins-btn--sm flex-1 min-h-[42px]"
+                >
+                  {copy.common.interfaceLanguage}: {langMeta.code.toUpperCase()}
+                </button>
+                <PWAInstallButton className="flex-1 justify-center min-h-[42px]" />
+              </div>
+            </motion.div>
           </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 };

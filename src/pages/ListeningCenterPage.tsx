@@ -5,6 +5,7 @@ import { resolveLocalizedText, UI_COPY } from '../config/i18n';
 import { LISTENING_TRACKS } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
+import { AudioPlayer } from '../components/learning/audio/AudioPlayer';
 
 export const ListeningCenterPage: React.FC = () => {
   const profile = useAppStore((s) => s.profile);
@@ -104,6 +105,12 @@ export const ListeningCenterPage: React.FC = () => {
           }
         >
           <div className="space-y-6">
+            <AudioPlayer
+              text={fullText}
+              uiLang={uiLang}
+              title={isAr ? 'تشغيل المقطع الكامل' : 'Full track playback'}
+              showSpeed
+            />
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[var(--ink-muted)]">
                 {isAr ? 'النص المكتوب' : 'Transcript'}

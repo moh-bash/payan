@@ -21,6 +21,7 @@ import { ActiveStudyTimer, formatStudyDuration } from '../lib/lessons/timer';
 import { useAppStore, type CompleteLessonResult } from '../stores/useAppStore';
 import type { LessonSession, StoredExerciseAnswer, VocabItem } from '../types';
 import { AudioButton } from '../components/audio/AudioButton';
+import { LetterExplorer } from '../components/learning/arabic-script/LetterExplorer';
 import { ExerciseCard, type ExerciseSubmissionPayload } from '../components/exercises/ExerciseEngine';
 import { LessonCompletionView } from '../components/lessons/LessonCompletionView';
 import { InteractiveText } from '../components/vocabulary/InteractiveText';
@@ -463,7 +464,11 @@ export const LessonViewerPage: React.FC = () => {
         mistakeCategories={mistakeCategories}
         recommendations={recommendations}
         onSaveVocab={(item) => {
-          void saveVocabularyWord(item);
+          void saveVocabularyWord({
+            ...item,
+            sourceLessonId: lesson?.id,
+            acquisitionStage: 'saved',
+          });
         }}
         onRestart={() => {
           void handleRestart();
@@ -674,55 +679,7 @@ export const LessonViewerPage: React.FC = () => {
 
           {/* Alphabet Explorer */}
           {currentSection.letters && (
-            <div className="grid sm:grid-cols-2 gap-3.5">
-              {currentSection.letters.map((card) => (
-                <div
-                  key={card.name}
-                  className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-4 space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span
-                        dir="rtl"
-                        className="w-12 h-12 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-2xl font-bold text-[var(--ink)] font-arabic"
-                      >
-                        {card.letter}
-                      </span>
-                      <div>
-                        <p className="font-semibold text-sm text-[var(--ink)]">{card.name}</p>
-                        <p className="text-xs text-[var(--ink-muted)] font-mono-data">
-                          {card.sound} · {card.ipa}
-                        </p>
-                      </div>
-                    </div>
-                    <AudioButton text={card.exampleWord} lang={ttsLang} />
-                  </div>
-                  <div className="grid grid-cols-4 gap-1 text-center text-xs bg-[var(--surface)] rounded-lg p-2 border border-[var(--border)]">
-                    <div>
-                      <span className="block text-[10px] text-[var(--ink-muted)]">Init</span>
-                      <span className="font-arabic text-base">{card.initial}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-[var(--ink-muted)]">Med</span>
-                      <span className="font-arabic text-base">{card.medial}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-[var(--ink-muted)]">Fin</span>
-                      <span className="font-arabic text-base">{card.final}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-[var(--ink-muted)]">Join</span>
-                      <span className="font-mono-data">{card.connectsLeft ? '↔' : '←'}</span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-[var(--ink-secondary)]">
-                    <strong className="font-arabic text-sm">{card.exampleWord}</strong> ({card.exampleTranslit}) —{' '}
-                    {card.exampleMeaning}
-                  </p>
-                  <p className="text-xs text-[var(--ink-muted)] leading-relaxed">{card.articulationTip}</p>
-                </div>
-              ))}
-            </div>
+            <LetterExplorer letters={currentSection.letters} uiLang={uiLang} />
           )}
 
           {/* Vocabulary Cards */}
@@ -755,7 +712,13 @@ export const LessonViewerPage: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => void saveVocabularyWord(v)}
+                      onClick={() =>
+                        void saveVocabularyWord({
+                          ...v,
+                          sourceLessonId: lesson?.id,
+                          acquisitionStage: 'saved',
+                        })
+                      }
                       className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer"
                     >
                       <Bookmark className="w-3.5 h-3.5" />
