@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Mic, MicOff, RotateCcw, XCircle } from 'lucide-react';
+import {
+  checkOrderAnswer,
+  checkPronunciationTranscript,
+  checkTextAnswer,
+  shuffleMatchingRight,
+} from '../../lib/exercises/scoring';
 import { isSpeechRecognitionSupported, startSpeechRecognition } from '../../lib/speech/recognition';
-import { normalizeForMatch } from '../../lib/utilities/tokenize';
 import type { Exercise, UILanguage } from '../../types';
 import { AudioButton } from '../audio/AudioButton';
 
@@ -44,8 +49,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
     setStatus('idle');
     if (exercise.matchingPairs) {
       const right = exercise.matchingPairs.map((p) => ({ id: p.id, text: p.right }));
-      // Deterministic-feeling shuffle
-      setShuffledRight([...right].sort((a, b) => a.text.localeCompare(b.text)));
+      setShuffledRight(shuffleMatchingRight(right, exercise.id));
     } else {
       setShuffledRight([]);
     }
@@ -63,17 +67,13 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
 
   const checkText = () => {
     if (!textAnswer.trim()) return;
-    const normInput = normalizeForMatch(textAnswer);
-    const accepted = (exercise.acceptedAnswers ?? [exercise.correctAnswer ?? '']).map(normalizeForMatch);
-    finish(accepted.includes(normInput));
+    const accepted = exercise.acceptedAnswers ?? [exercise.correctAnswer ?? ''];
+    finish(checkTextAnswer(textAnswer, accepted));
   };
 
   const checkOrder = () => {
     if (!exercise.correctOrder) return;
-    const ok =
-      orderedWords.length === exercise.correctOrder.length &&
-      orderedWords.every((w, i) => w === exercise.correctOrder![i]);
-    finish(ok);
+    finish(checkOrderAnswer(orderedWords, exercise.correctOrder));
   };
 
   const handleMatchRight = (rightId: string) => {
@@ -107,9 +107,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
       lang: exercise.audioLang ?? 'en-US',
       onResult: (heard) => {
         setTranscript(heard);
-        const normHeard = normalizeForMatch(heard);
-        const normTarget = normalizeForMatch(exercise.targetText ?? '');
-        finish(normHeard.includes(normTarget) || normTarget.includes(normHeard));
+        finish(checkPronunciationTranscript(heard, exercise.targetText ?? ''));
       },
       onError: (code) => {
         setSpeechError(

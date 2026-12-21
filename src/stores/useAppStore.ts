@@ -1,13 +1,14 @@
 import { create } from 'zustand';
 import {
   db,
+  isQuotaExceededError,
   type BookmarkRecord,
   type ConversationHistoryRecord,
   type ListeningHistoryRecord,
   type ReadingHistoryRecord,
 } from '../lib/database/db';
 import { calculateNextReview, type ReviewQuality } from '../lib/spaced-repetition/sm2';
-import { formatLocalDate } from '../lib/utilities/tokenize';
+import { formatLocalDate, normalizeForMatch } from '../lib/utilities/tokenize';
 import type {
   ActivityLog,
   AIProviderConfig,
@@ -24,10 +25,10 @@ import type {
 } from '../types';
 
 const DEFAULT_AI_CONFIG: AIProviderConfig = {
-  enabled: false,
+  enabled: true,
   provider: 'gemini',
   endpoint: '',
-  model: 'gemini-2.0-flash',
+  model: 'gemini-helium',
   persistLocally: false,
 };
 
@@ -39,7 +40,13 @@ const DEFAULT_TRANSLATION_CONFIG: TranslationProviderConfig = {
 function loadAIConfig(): AIProviderConfig {
   try {
     const raw = localStorage.getItem('bayan_ai_config');
-    if (raw) return { ...DEFAULT_AI_CONFIG, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = { ...DEFAULT_AI_CONFIG, ...JSON.parse(raw) } as AIProviderConfig;
+      if (parsed.provider === 'gemini' && (!parsed.model || parsed.model === 'gemini-2.0-flash')) {
+        parsed.model = 'gemini-helium';
+      }
+      return parsed;
+    }
   } catch {
     // ignore storage errors
   }
@@ -157,8 +164,10 @@ function applyDocumentPreferences(profile: UserProfile | null, fallbackTheme: Th
   const theme = profile?.theme ?? fallbackTheme;
   if (theme === 'dark') {
     document.documentElement.classList.add('dark');
+    document.documentElement.dataset.insTheme = 'dark';
   } else {
     document.documentElement.classList.remove('dark');
+    document.documentElement.dataset.insTheme = 'light';
   }
   const uiLang: UILanguage = profile?.nativeLanguage ?? 'en';
   document.documentElement.lang = uiLang;
@@ -250,13 +259,25 @@ export const useAppStore = create<AppState>((set, get) => ({
         conversationHistory,
         aiContent: aiArr,
       });
-    } catch {
+    } catch (err) {
       set({ initialized: true });
+      get().pushToast(
+        isQuotaExceededError(err)
+          ? 'Local storage quota exceeded. Export a backup and free space in Settings.'
+          : 'Could not open local browser storage. Some progress may not persist.',
+        'error'
+      );
     }
   },
 
   reloadFromDb: async () => {
-    set({ initialized: false });
+    set({
+      initialized: false,
+      activeLessonId: null,
+      activeReadingId: null,
+      activeListeningId: null,
+      activeConversationId: null,
+    });
     await get().init();
   },
 
@@ -372,15 +393,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recordLessonCompletion: async (lessonId, title, score, xpReward, minutesSpent) => {
     const prev = get().lessonProgress[lessonId];
+    const boundedScore = Math.max(0, Math.min(100, Math.round(score)));
     const nextProg: LessonProgress = {
       lessonId,
       completed: true,
-      bestScore: Math.max(prev?.bestScore ?? 0, score),
+      bestScore: Math.max(prev?.bestScore ?? 0, boundedScore),
       attempts: (prev?.attempts ?? 0) + 1,
       lastCompletedAt: new Date().toISOString(),
-      timeSpentSeconds: (prev?.timeSpentSeconds ?? 0) + Math.round(minutesSpent * 60),
+      timeSpentSeconds: (prev?.timeSpentSeconds ?? 0) + Math.max(0, Math.round(minutesSpent * 60)),
     };
-    await db.lessonProgress.put(nextProg);
 
     const log: ActivityLog = {
       date: formatLocalDate(),
@@ -389,28 +410,47 @@ export const useAppStore = create<AppState>((set, get) => ({
       title,
       xpEarned: prev?.completed ? Math.round(xpReward * 0.4) : xpReward,
       minutesSpent: Math.max(1, Math.round(minutesSpent)),
-      score,
+      score: boundedScore,
     };
-    const id = await db.activityLogs.add(log);
-    const savedLog = { ...log, id };
 
-    const profile = get().profile;
-    if (profile) {
-      const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-      await get().createOrUpdateProfile({
-        xp: profile.xp + log.xpEarned,
-        ...streak,
+    try {
+      let savedLog: ActivityLog = log;
+      let nextProfile: UserProfile | null = null;
+
+      await db.transaction('rw', [db.lessonProgress, db.activityLogs, db.profile], async () => {
+        await db.lessonProgress.put(nextProg);
+        const id = await db.activityLogs.add(log);
+        savedLog = { ...log, id };
+        const profile = await db.profile.get('default');
+        if (profile) {
+          const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+          nextProfile = { ...profile, xp: profile.xp + log.xpEarned, ...streak };
+          await db.profile.put(nextProfile);
+        }
       });
-    }
 
-    set((s) => ({
-      lessonProgress: { ...s.lessonProgress, [lessonId]: nextProg },
-      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
-    }));
+      set((s) => ({
+        lessonProgress: { ...s.lessonProgress, [lessonId]: nextProg },
+        activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+        profile: nextProfile ?? s.profile,
+      }));
+    } catch (err) {
+      get().pushToast(
+        isQuotaExceededError(err)
+          ? 'Storage quota exceeded. Could not save lesson progress.'
+          : 'Failed to save lesson progress locally.',
+        'error'
+      );
+    }
   },
 
   saveVocabularyWord: async (item) => {
-    const existing = get().vocabulary.find((v) => v.id === item.id || (v.word === item.word && v.direction === item.direction));
+    const incomingNorm = normalizeForMatch(item.word);
+    const existing = get().vocabulary.find(
+      (v) =>
+        v.id === item.id ||
+        (v.direction === item.direction && normalizeForMatch(v.word) === incomingNorm)
+    );
     if (existing) {
       get().pushToast(
         get().profile?.nativeLanguage === 'ar' ? 'الكلمة محفوظة بالفعل في مفرداتك.' : 'This word is already saved in your vocabulary.',
@@ -460,7 +500,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!item) return;
     const patch = calculateNextReview(item, quality);
     const updated: VocabItem = { ...item, ...patch };
-    await db.vocabulary.put(updated);
 
     const log: ActivityLog = {
       date: formatLocalDate(),
@@ -470,21 +509,30 @@ export const useAppStore = create<AppState>((set, get) => ({
       xpEarned: quality >= 3 ? 5 : 2,
       minutesSpent: 1,
     };
-    const id = await db.activityLogs.add(log);
 
-    const profile = get().profile;
-    if (profile) {
-      const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-      await get().createOrUpdateProfile({
-        xp: profile.xp + log.xpEarned,
-        ...streak,
+    try {
+      let savedLog: ActivityLog = log;
+      let nextProfile: UserProfile | null = null;
+      await db.transaction('rw', [db.vocabulary, db.activityLogs, db.profile], async () => {
+        await db.vocabulary.put(updated);
+        const id = await db.activityLogs.add(log);
+        savedLog = { ...log, id };
+        const profile = await db.profile.get('default');
+        if (profile) {
+          const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+          nextProfile = { ...profile, xp: profile.xp + log.xpEarned, ...streak };
+          await db.profile.put(nextProfile);
+        }
       });
-    }
 
-    set((s) => ({
-      vocabulary: s.vocabulary.map((v) => (v.id === wordId ? updated : v)),
-      activityLogs: [{ ...log, id }, ...s.activityLogs].slice(0, 120),
-    }));
+      set((s) => ({
+        vocabulary: s.vocabulary.map((v) => (v.id === wordId ? updated : v)),
+        activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+        profile: nextProfile ?? s.profile,
+      }));
+    } catch {
+      get().pushToast('Failed to save review update locally.', 'error');
+    }
   },
 
   toggleBookmark: async (kind, refId, title) => {
@@ -501,13 +549,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   recordReadingCompletion: async (passageId, title, score) => {
+    const boundedScore = Math.max(0, Math.min(100, Math.round(score)));
     const rec: ReadingHistoryRecord = {
       id: passageId,
       completed: true,
-      score,
+      score: boundedScore,
       lastReadAt: new Date().toISOString(),
     };
-    await db.readingHistory.put(rec);
     const log: ActivityLog = {
       date: formatLocalDate(),
       timestamp: new Date().toISOString(),
@@ -515,28 +563,36 @@ export const useAppStore = create<AppState>((set, get) => ({
       title,
       xpEarned: 25,
       minutesSpent: 5,
-      score,
+      score: boundedScore,
     };
-    const id = await db.activityLogs.add(log);
-    const profile = get().profile;
-    if (profile) {
-      const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-      await get().createOrUpdateProfile({ xp: profile.xp + 25, ...streak });
-    }
+    let savedLog: ActivityLog = log;
+    let nextProfile: UserProfile | null = null;
+    await db.transaction('rw', [db.readingHistory, db.activityLogs, db.profile], async () => {
+      await db.readingHistory.put(rec);
+      const id = await db.activityLogs.add(log);
+      savedLog = { ...log, id };
+      const profile = await db.profile.get('default');
+      if (profile) {
+        const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+        nextProfile = { ...profile, xp: profile.xp + 25, ...streak };
+        await db.profile.put(nextProfile);
+      }
+    });
     set((s) => ({
       readingHistory: { ...s.readingHistory, [passageId]: rec },
-      activityLogs: [{ ...log, id }, ...s.activityLogs].slice(0, 120),
+      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+      profile: nextProfile ?? s.profile,
     }));
   },
 
   recordListeningCompletion: async (trackId, title, score) => {
+    const boundedScore = Math.max(0, Math.min(100, Math.round(score)));
     const rec: ListeningHistoryRecord = {
       id: trackId,
       completed: true,
-      score,
+      score: boundedScore,
       lastListenedAt: new Date().toISOString(),
     };
-    await db.listeningHistory.put(rec);
     const log: ActivityLog = {
       date: formatLocalDate(),
       timestamp: new Date().toISOString(),
@@ -544,17 +600,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       title,
       xpEarned: 20,
       minutesSpent: 4,
-      score,
+      score: boundedScore,
     };
-    const id = await db.activityLogs.add(log);
-    const profile = get().profile;
-    if (profile) {
-      const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-      await get().createOrUpdateProfile({ xp: profile.xp + 20, ...streak });
-    }
+    let savedLog: ActivityLog = log;
+    let nextProfile: UserProfile | null = null;
+    await db.transaction('rw', [db.listeningHistory, db.activityLogs, db.profile], async () => {
+      await db.listeningHistory.put(rec);
+      const id = await db.activityLogs.add(log);
+      savedLog = { ...log, id };
+      const profile = await db.profile.get('default');
+      if (profile) {
+        const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+        nextProfile = { ...profile, xp: profile.xp + 20, ...streak };
+        await db.profile.put(nextProfile);
+      }
+    });
     set((s) => ({
       listeningHistory: { ...s.listeningHistory, [trackId]: rec },
-      activityLogs: [{ ...log, id }, ...s.activityLogs].slice(0, 120),
+      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+      profile: nextProfile ?? s.profile,
     }));
   },
 
@@ -565,7 +629,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       mode,
       lastPracticedAt: new Date().toISOString(),
     };
-    await db.conversationHistory.put(rec);
     const log: ActivityLog = {
       date: formatLocalDate(),
       timestamp: new Date().toISOString(),
@@ -574,15 +637,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       xpEarned: 30,
       minutesSpent: 6,
     };
-    const id = await db.activityLogs.add(log);
-    const profile = get().profile;
-    if (profile) {
-      const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
-      await get().createOrUpdateProfile({ xp: profile.xp + 30, ...streak });
-    }
+    let savedLog: ActivityLog = log;
+    let nextProfile: UserProfile | null = null;
+    await db.transaction('rw', [db.conversationHistory, db.activityLogs, db.profile], async () => {
+      await db.conversationHistory.put(rec);
+      const id = await db.activityLogs.add(log);
+      savedLog = { ...log, id };
+      const profile = await db.profile.get('default');
+      if (profile) {
+        const streak = computeNextStreak(profile.lastActiveDate, profile.streakDays, profile.longestStreak);
+        nextProfile = { ...profile, xp: profile.xp + 30, ...streak };
+        await db.profile.put(nextProfile);
+      }
+    });
     set((s) => ({
       conversationHistory: { ...s.conversationHistory, [scenarioId]: rec },
-      activityLogs: [{ ...log, id }, ...s.activityLogs].slice(0, 120),
+      activityLogs: [savedLog, ...s.activityLogs].slice(0, 120),
+      profile: nextProfile ?? s.profile,
     }));
   },
 

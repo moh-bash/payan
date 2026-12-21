@@ -1,19 +1,135 @@
 import { z } from 'zod';
 
-export const ExportPayloadSchema = z.object({
-  schemaVersion: z.number().int().positive(),
-  exportedAt: z.string(),
-  app: z.literal('bayan-language-studio'),
-  profile: z.array(z.record(z.string(), z.unknown())).optional(),
-  lessonProgress: z.array(z.record(z.string(), z.unknown())).optional(),
-  vocabulary: z.array(z.record(z.string(), z.unknown())).optional(),
-  activityLogs: z.array(z.record(z.string(), z.unknown())).optional(),
-  bookmarks: z.array(z.record(z.string(), z.unknown())).optional(),
-  readingHistory: z.array(z.record(z.string(), z.unknown())).optional(),
-  listeningHistory: z.array(z.record(z.string(), z.unknown())).optional(),
-  conversationHistory: z.array(z.record(z.string(), z.unknown())).optional(),
-  aiContent: z.array(z.record(z.string(), z.unknown())).optional(),
+const LevelCodeSchema = z.enum(['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+const LearningDirectionSchema = z.enum(['en-to-ar', 'ar-to-en']);
+const UILanguageSchema = z.enum(['en', 'ar']);
+const ThemeModeSchema = z.enum(['light', 'dark']);
+const VocabStatusSchema = z.enum(['new', 'learning', 'reviewing', 'mastered']);
+
+export const UserProfileSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  nativeLanguage: UILanguageSchema,
+  learningDirection: LearningDirectionSchema,
+  currentLevel: LevelCodeSchema,
+  dailyGoalMinutes: z.number().int().min(1).max(360),
+  interests: z.array(z.string()).default([]),
+  onboardingCompleted: z.boolean(),
+  xp: z.number().int().min(0),
+  streakDays: z.number().int().min(0),
+  longestStreak: z.number().int().min(0),
+  lastActiveDate: z.string(),
+  createdAt: z.string(),
+  theme: ThemeModeSchema,
+  showDiacritics: z.boolean(),
+  showTransliteration: z.boolean(),
+  preferredTtsVoiceAr: z.string().optional(),
+  preferredTtsVoiceEn: z.string().optional(),
+  ttsRate: z.number().min(0.4).max(2.0),
 });
+
+export const LessonProgressSchema = z.object({
+  lessonId: z.string().min(1),
+  completed: z.boolean(),
+  bestScore: z.number().min(0).max(100),
+  attempts: z.number().int().min(0),
+  lastCompletedAt: z.string().optional(),
+  timeSpentSeconds: z.number().min(0),
+});
+
+export const VocabItemSchema = z.object({
+  id: z.string().min(1),
+  word: z.string().min(1),
+  translation: z.string().min(1),
+  direction: LearningDirectionSchema,
+  pronunciation: z.string().default(''),
+  ipa: z.string().optional(),
+  partOfSpeech: z.string().default('word'),
+  exampleSentence: z.string().default(''),
+  exampleTranslation: z.string().default(''),
+  level: LevelCodeSchema,
+  topic: z.string().default('General'),
+  illustrationKey: z.string().optional(),
+  relatedIds: z.array(z.string()).optional(),
+  favorite: z.boolean().optional(),
+  status: VocabStatusSchema.optional(),
+  interval: z.number().min(0).optional(),
+  easeFactor: z.number().min(1.0).max(5.0).optional(),
+  repetitions: z.number().int().min(0).optional(),
+  correctCount: z.number().int().min(0).optional(),
+  incorrectCount: z.number().int().min(0).optional(),
+  lastReviewDate: z.string().optional(),
+  nextReviewDate: z.string().optional(),
+  source: z.enum(['curriculum', 'user', 'ai']).optional(),
+  createdAt: z.string().optional(),
+});
+
+export const ActivityLogSchema = z.object({
+  id: z.number().int().positive().optional(),
+  date: z.string().min(8),
+  timestamp: z.string().min(8),
+  kind: z.enum(['lesson', 'review', 'reading', 'listening', 'conversation', 'ai', 'placement']),
+  title: z.string().min(1),
+  xpEarned: z.number().min(0),
+  minutesSpent: z.number().min(0),
+  score: z.number().min(0).max(100).optional(),
+});
+
+export const BookmarkRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['lesson', 'reading', 'listening', 'conversation']),
+  refId: z.string().min(1),
+  title: z.string().min(1),
+  createdAt: z.string().min(8),
+});
+
+export const ReadingHistoryRecordSchema = z.object({
+  id: z.string().min(1),
+  completed: z.boolean(),
+  score: z.number().min(0).max(100).optional(),
+  lastReadAt: z.string().min(8),
+});
+
+export const ListeningHistoryRecordSchema = z.object({
+  id: z.string().min(1),
+  completed: z.boolean(),
+  score: z.number().min(0).max(100).optional(),
+  lastListenedAt: z.string().min(8),
+});
+
+export const ConversationHistoryRecordSchema = z.object({
+  id: z.string().min(1),
+  completed: z.boolean(),
+  mode: z.enum(['guided', 'free']),
+  lastPracticedAt: z.string().min(8),
+});
+
+export const GeneratedAIItemSchema = z.object({
+  id: z.string().min(1),
+  createdAt: z.string().min(8),
+  kind: z.enum(['vocabulary', 'reading', 'grammar', 'writing']),
+  direction: LearningDirectionSchema,
+  title: z.string().min(1),
+  payload: z.unknown(),
+  flaggedIssue: z.string().optional(),
+});
+
+export const ExportPayloadSchema = z.object({
+  schemaVersion: z.number().int().positive().max(1),
+  exportedAt: z.string().min(8),
+  app: z.literal('bayan-language-studio'),
+  profile: z.array(UserProfileSchema).default([]),
+  lessonProgress: z.array(LessonProgressSchema).default([]),
+  vocabulary: z.array(VocabItemSchema).default([]),
+  activityLogs: z.array(ActivityLogSchema).default([]),
+  bookmarks: z.array(BookmarkRecordSchema).default([]),
+  readingHistory: z.array(ReadingHistoryRecordSchema).default([]),
+  listeningHistory: z.array(ListeningHistoryRecordSchema).default([]),
+  conversationHistory: z.array(ConversationHistoryRecordSchema).default([]),
+  aiContent: z.array(GeneratedAIItemSchema).default([]),
+});
+
+export type ExportPayload = z.infer<typeof ExportPayloadSchema>;
 
 export const AIVocabSetSchema = z.object({
   title: z.string().min(1),

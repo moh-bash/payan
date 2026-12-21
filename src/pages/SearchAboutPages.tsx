@@ -11,11 +11,20 @@ export const SearchPage: React.FC = () => {
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return { lessons: ALL_LESSONS.slice(0, 4), vocab: CURRICULUM_VOCAB.slice(0, 6), readings: READING_PASSAGES.slice(0, 2), convos: CONVERSATION_SCENARIOS };
+    if (!q) {
+      return {
+        lessons: ALL_LESSONS.slice(0, 4),
+        vocab: CURRICULUM_VOCAB.slice(0, 6),
+        readings: READING_PASSAGES.slice(0, 2),
+        listening: LISTENING_TRACKS.slice(0, 2),
+        convos: CONVERSATION_SCENARIOS,
+      };
+    }
     return {
       lessons: ALL_LESSONS.filter((l) => l.title.en.toLowerCase().includes(q) || l.title.ar.includes(q)),
       vocab: CURRICULUM_VOCAB.filter((v) => v.word.toLowerCase().includes(q) || v.translation.toLowerCase().includes(q) || v.topic.toLowerCase().includes(q)),
       readings: READING_PASSAGES.filter((r) => r.title.toLowerCase().includes(q) || r.titleTranslation.toLowerCase().includes(q)),
+      listening: LISTENING_TRACKS.filter((t) => t.title.en.toLowerCase().includes(q) || t.title.ar.includes(q) || t.topic.toLowerCase().includes(q)),
       convos: CONVERSATION_SCENARIOS.filter((c) => c.title.en.toLowerCase().includes(q) || c.title.ar.includes(q)),
     };
   }, [query]);
@@ -77,9 +86,25 @@ export const SearchPage: React.FC = () => {
             </h2>
             <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4">
               {results.readings.map((r) => (
-                <button key={r.id} type="button" onClick={() => navigate('reading')} className="w-full py-3 text-start flex items-center justify-between gap-4 cursor-pointer">
+                <button key={r.id} type="button" onClick={() => navigate('reading', { readingId: r.id })} className="w-full py-3 text-start flex items-center justify-between gap-4 cursor-pointer">
                   <span className="text-sm font-medium text-[var(--ink)]">{r.title} · {r.titleTranslation}</span>
                   <span className="text-xs font-mono-data text-[var(--ink-muted)]">{r.level}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {results.listening.length > 0 && (
+          <section>
+            <h2 className="text-xs font-semibold text-[var(--ink-muted)] mb-2 flex items-center gap-1.5">
+              <Headphones className="w-3.5 h-3.5" /> {isAr ? 'الاستماع' : 'Listening'}
+            </h2>
+            <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4">
+              {results.listening.map((t) => (
+                <button key={t.id} type="button" onClick={() => navigate('listening', { listeningId: t.id })} className="w-full py-3 text-start flex items-center justify-between gap-4 cursor-pointer">
+                  <span className="text-sm font-medium text-[var(--ink)]">{isAr ? t.title.ar : t.title.en}</span>
+                  <span className="text-xs font-mono-data text-[var(--ink-muted)]">{t.level}</span>
                 </button>
               ))}
             </div>
@@ -93,7 +118,7 @@ export const SearchPage: React.FC = () => {
             </h2>
             <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4">
               {results.convos.map((c) => (
-                <button key={c.id} type="button" onClick={() => navigate('conversations')} className="w-full py-3 text-start flex items-center justify-between gap-4 cursor-pointer">
+                <button key={c.id} type="button" onClick={() => navigate('conversations', { conversationId: c.id })} className="w-full py-3 text-start flex items-center justify-between gap-4 cursor-pointer">
                   <span className="text-sm font-medium text-[var(--ink)]">{isAr ? c.title.ar : c.title.en}</span>
                   <span className="text-xs font-mono-data text-[var(--ink-muted)]">{c.level}</span>
                 </button>

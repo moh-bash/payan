@@ -1,9 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Download, Trash2, Upload } from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Check,
+  Field,
+  Glass,
+  Input,
+  PageHead,
+  Panel,
+  Radio,
+  Select,
+  Switch,
+} from '@insiyab/react';
+import { AlertTriangle, CheckCircle2, Download, Trash2, Upload, X } from 'lucide-react';
 import { callAIProvider } from '../lib/ai/adapters';
 import { listVoicesForLang } from '../lib/audio/tts';
-import { clearAllLocalData, db, estimateStorageUsage, exportAllDataAsJson } from '../lib/database/db';
-import { ExportPayloadSchema } from '../lib/validation/schemas';
+import {
+  BACKUP_TABLE_KEYS,
+  importBackupData,
+  previewBackupImport,
+  type BackupImportResult,
+  type BackupPreview,
+  type BackupTableKey,
+} from '../lib/database/backup';
+import { clearAllLocalData, estimateStorageUsage, exportAllDataAsJson } from '../lib/database/db';
 import { getSavedAIApiKey, saveAIApiKey, useAppStore } from '../stores/useAppStore';
 
 export const SettingsPage: React.FC = () => {
@@ -30,6 +51,13 @@ export const SettingsPage: React.FC = () => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [voicesAr, setVoicesAr] = useState<{ name: string; lang: string }[]>([]);
   const [voicesEn, setVoicesEn] = useState<{ name: string; lang: string }[]>([]);
+  const [pendingRawJson, setPendingRawJson] = useState<string | null>(null);
+  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
+  const [backupError, setBackupError] = useState<{ message: string; details: string[] } | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importReport, setImportReport] = useState<BackupImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -45,34 +73,92 @@ export const SettingsPage: React.FC = () => {
   }, []);
 
   const handleExport = async () => {
-    const json = await exportAllDataAsJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bayan-progress-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast(isAr ? 'تم تصدير جميع بياناتك بنجاح.' : 'Exported all local progress as JSON.', 'success');
+    try {
+      const json = await exportAllDataAsJson();
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bayan-progress-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      pushToast(isAr ? 'تم تصدير جميع بياناتك بنجاح.' : 'Exported all 9 local tables as JSON.', 'success');
+    } catch {
+      pushToast(isAr ? 'تعذر تصدير البيانات المحلية.' : 'Could not export local data.', 'error');
+    }
+  };
+
+  const resetImportState = () => {
+    setPendingRawJson(null);
+    setBackupPreview(null);
+    setBackupError(null);
+    setImportMode('merge');
+    setConfirmReplace(false);
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setImportReport(null);
+    setBackupError(null);
+    setBackupPreview(null);
+    setConfirmReplace(false);
     try {
       const text = await file.text();
-      const parsed = ExportPayloadSchema.parse(JSON.parse(text));
-      if (parsed.profile?.length) await db.profile.bulkPut(parsed.profile as never[]);
-      if (parsed.lessonProgress?.length) await db.lessonProgress.bulkPut(parsed.lessonProgress as never[]);
-      if (parsed.vocabulary?.length) await db.vocabulary.bulkPut(parsed.vocabulary as never[]);
-      if (parsed.activityLogs?.length) await db.activityLogs.bulkPut(parsed.activityLogs as never[]);
-      if (parsed.bookmarks?.length) await db.bookmarks.bulkPut(parsed.bookmarks as never[]);
-      await reloadFromDb();
-      pushToast(isAr ? 'تم استيراد البيانات بنجاح.' : 'Backup imported and verified successfully.', 'success');
+      const preview = await previewBackupImport(text);
+      if (!preview.ok) {
+        setBackupError({ message: preview.error, details: preview.details });
+        pushToast(isAr ? 'ملف النسخة الاحتياطية غير صالح.' : 'Backup validation failed. No data changed.', 'error');
+        return;
+      }
+      setPendingRawJson(text);
+      setBackupPreview(preview);
+      setImportMode('merge');
     } catch {
-      pushToast(isAr ? 'ملف النسخة الاحتياطية غير صالح.' : 'Invalid backup file. Existing data was not modified.', 'error');
+      setBackupError({
+        message: isAr ? 'تعذر قراءة ملف النسخة الاحتياطية.' : 'Could not read the selected backup file.',
+        details: [],
+      });
     }
-    e.target.value = '';
+  };
+
+  const executeImport = async () => {
+    if (!pendingRawJson || !backupPreview) return;
+    if (importMode === 'replace' && !confirmReplace) return;
+    setImporting(true);
+    const result = await importBackupData(pendingRawJson, importMode);
+    setImporting(false);
+    if (!result.ok) {
+      setBackupError({ message: result.error, details: [] });
+      pushToast(result.error, 'error');
+      return;
+    }
+    setImportReport(result);
+    resetImportState();
+    await reloadFromDb();
+    await estimateStorageUsage().then(setStorageInfo);
+    const msg =
+      result.totalSkippedDuplicates > 0
+        ? isAr
+          ? `اكتمل الاستيراد: أُضيف ${result.totalInserted}، حُدّث ${result.totalUpdated}، وتم تخطي ${result.totalSkippedDuplicates} مكرر.`
+          : `Restored: ${result.totalInserted} added, ${result.totalUpdated} updated, ${result.totalSkippedDuplicates} duplicates skipped.`
+        : isAr
+          ? `اكتمل الاستيراد بنجاح: أُضيف ${result.totalInserted} وحُدّث ${result.totalUpdated}.`
+          : `Backup restored: ${result.totalInserted} added, ${result.totalUpdated} updated.`;
+    pushToast(msg, 'success');
+  };
+
+  const tableLabels: Record<BackupTableKey, string> = {
+    profile: isAr ? 'الملف الشخصي' : 'Profile',
+    lessonProgress: isAr ? 'تقدم الدروس' : 'Lesson progress',
+    vocabulary: isAr ? 'المفردات' : 'Vocabulary',
+    activityLogs: isAr ? 'سجل النشاط' : 'Activity logs',
+    bookmarks: isAr ? 'المحفوظات' : 'Bookmarks',
+    readingHistory: isAr ? 'سجل القراءة' : 'Reading history',
+    listeningHistory: isAr ? 'سجل الاستماع' : 'Listening history',
+    conversationHistory: isAr ? 'سجل المحادثات' : 'Conversations',
+    aiContent: isAr ? 'محتوى الذكاء الاصطناعي' : 'AI content',
   };
 
   const handleSaveAI = () => {
@@ -84,7 +170,9 @@ export const SettingsPage: React.FC = () => {
   const handleTestAI = async () => {
     setTestingAI(true);
     setTestResult(null);
-    saveAIApiKey(apiKeyInput.trim(), persistWarningAck);
+    if (aiConfig.provider === 'openai-compatible') {
+      saveAIApiKey(apiKeyInput.trim(), persistWarningAck);
+    }
     const res = await callAIProvider(
       { ...aiConfig, enabled: true, persistLocally: persistWarningAck },
       [{ role: 'user', content: 'Reply with the single word: OK' }],
@@ -105,292 +193,414 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-          {isAr ? 'الإعدادات وإدارة البيانات' : 'Settings & Data'}
-        </h1>
-        <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-          {isAr ? 'تحكم في ملفك المحلي، الأصوات، الترجمة، الذكاء الاصطناعي الاختياري، والنسخ الاحتياطي.' : 'Manage your local profile, voices, optional AI provider, and offline backups.'}
-        </p>
-      </div>
+      <PageHead
+        title={isAr ? 'الإعدادات وإدارة البيانات' : 'Settings & Data'}
+        sub={
+          isAr
+            ? 'تحكم في ملفك المحلي، الأصوات، الترجمة، الذكاء الاصطناعي الاختياري، والنسخ الاحتياطي.'
+            : 'Manage your local profile, voices, optional AI provider, and offline backups.'
+        }
+      />
 
       {/* Learner Profile & Direction */}
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-        <h2 className="font-display text-base font-semibold text-[var(--ink)]">
-          {isAr ? 'ملف المتعلم ومسار التعلم' : 'Profile & learning path'}
-        </h2>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'الاسم' : 'Display name'}</span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            />
-          </label>
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'الهدف اليومي (دقائق)' : 'Daily goal (minutes)'}</span>
-            <input
-              type="number"
-              min={5}
-              max={120}
-              value={dailyGoal}
-              onChange={(e) => setDailyGoal(Number(e.target.value))}
-              className="mt-1 w-full px-3.5 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm font-mono-data text-[var(--ink)]"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => switchDirection('en-to-ar')}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${profile?.learningDirection === 'en-to-ar' ? 'border-[var(--brand)] bg-[var(--surface-subtle)] text-[var(--ink)]' : 'border-[var(--border)] text-[var(--ink-secondary)]'}`}
-            >
-              Learn Arabic (EN UI)
-            </button>
-            <button
-              type="button"
-              onClick={() => switchDirection('ar-to-en')}
-              className={`px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer ${profile?.learningDirection === 'ar-to-en' ? 'border-[var(--brand)] bg-[var(--surface-subtle)] text-[var(--ink)]' : 'border-[var(--border)] text-[var(--ink-secondary)]'}`}
-            >
-              تعلّم الإنجليزية (AR UI)
-            </button>
+      <Panel title={isAr ? 'ملف المتعلم ومسار التعلم' : 'Profile & learning path'}>
+        <div className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label={isAr ? 'الاسم' : 'Display name'}>
+              <Input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
+            <Field label={isAr ? 'الهدف اليومي (دقائق)' : 'Daily goal (minutes)'}>
+              <Input
+                type="number"
+                min={5}
+                max={120}
+                value={dailyGoal}
+                onChange={(e) => setDailyGoal(Number(e.target.value))}
+                className="font-mono-data"
+              />
+            </Field>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              createOrUpdateProfile({ name: name.trim() || 'Learner', dailyGoalMinutes: Math.max(5, Math.min(120, dailyGoal)) });
-              pushToast(isAr ? 'تم حفظ الإعدادات.' : 'Profile saved.', 'success');
-            }}
-            className="px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium cursor-pointer"
-          >
-            {isAr ? 'حفظ' : 'Save profile'}
-          </button>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant={profile?.learningDirection === 'en-to-ar' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => switchDirection('en-to-ar')}
+              >
+                Learn Arabic (EN UI)
+              </Button>
+              <Button
+                type="button"
+                variant={profile?.learningDirection === 'ar-to-en' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => switchDirection('ar-to-en')}
+              >
+                تعلّم الإنجليزية (AR UI)
+              </Button>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                createOrUpdateProfile({ name: name.trim() || 'Learner', dailyGoalMinutes: Math.max(5, Math.min(120, dailyGoal)) });
+                pushToast(isAr ? 'تم حفظ الإعدادات.' : 'Profile saved.', 'success');
+              }}
+            >
+              {isAr ? 'حفظ' : 'Save profile'}
+            </Button>
+          </div>
         </div>
-      </section>
+      </Panel>
 
       {/* Audio & Translation Providers */}
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-        <h2 className="font-display text-base font-semibold text-[var(--ink)]">
-          {isAr ? 'النطق الصوتي ومزود الترجمة' : 'Audio & translation providers'}
-        </h2>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'الصوت العربي (المتصفح)' : 'Arabic TTS voice'}</span>
-            <select
-              value={profile?.preferredTtsVoiceAr ?? ''}
-              onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceAr: e.target.value || undefined })}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            >
-              <option value="">Default system voice</option>
-              {voicesAr.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'الصوت الإنجليزي (المتصفح)' : 'English TTS voice'}</span>
-            <select
-              value={profile?.preferredTtsVoiceEn ?? ''}
-              onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceEn: e.target.value || undefined })}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            >
-              <option value="">Default system voice</option>
-              {voicesEn.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
-            </select>
-          </label>
-        </div>
+      <Panel title={isAr ? 'النطق الصوتي ومزود الترجمة' : 'Audio & translation providers'}>
+        <div className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label={isAr ? 'الصوت العربي (المتصفح)' : 'Arabic TTS voice'}>
+              <Select
+                value={profile?.preferredTtsVoiceAr ?? ''}
+                onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceAr: e.target.value || undefined })}
+              >
+                <option value="">Default system voice</option>
+                {voicesAr.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
+              </Select>
+            </Field>
+            <Field label={isAr ? 'الصوت الإنجليزي (المتصفح)' : 'English TTS voice'}>
+              <Select
+                value={profile?.preferredTtsVoiceEn ?? ''}
+                onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceEn: e.target.value || undefined })}
+              >
+                <option value="">Default system voice</option>
+                {voicesEn.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
+              </Select>
+            </Field>
+          </div>
 
-        <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--border)]">
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'مزود الترجمة للنقر على الكلمات' : 'Remote translation fallback'}</span>
-            <select
-              value={translationConfig.provider}
-              onChange={(e) => saveTranslationConfig({ ...translationConfig, provider: e.target.value as 'local-only' | 'mymemory' | 'libretranslate' })}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            >
-              <option value="local-only">Offline dictionary only (recommended)</option>
-              <option value="mymemory">MyMemory free API (rate-limited)</option>
-              <option value="libretranslate">LibreTranslate custom endpoint</option>
-            </select>
-          </label>
-          {translationConfig.provider === 'libretranslate' && (
-            <label className="block">
-              <span className="text-xs text-[var(--ink-muted)]">LibreTranslate Endpoint</span>
-              <input
-                type="url"
-                value={translationConfig.libreTranslateEndpoint}
-                onChange={(e) => saveTranslationConfig({ ...translationConfig, libreTranslateEndpoint: e.target.value })}
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
+          <div className="grid sm:grid-cols-2 gap-4 pt-3 border-t border-[var(--border)]">
+            <Field label={isAr ? 'مزود الترجمة للنقر على الكلمات' : 'Remote translation fallback'}>
+              <Select
+                value={translationConfig.provider}
+                onChange={(e) => saveTranslationConfig({ ...translationConfig, provider: e.target.value as 'local-only' | 'mymemory' | 'libretranslate' })}
+              >
+                <option value="local-only">Offline dictionary only (recommended)</option>
+                <option value="mymemory">MyMemory free API (rate-limited)</option>
+                <option value="libretranslate">LibreTranslate custom endpoint</option>
+              </Select>
+            </Field>
+            {translationConfig.provider === 'libretranslate' && (
+              <Field label="LibreTranslate Endpoint">
+                <Input
+                  type="url"
+                  value={translationConfig.libreTranslateEndpoint}
+                  onChange={(e) => saveTranslationConfig({ ...translationConfig, libreTranslateEndpoint: e.target.value })}
+                />
+              </Field>
+            )}
+          </div>
+        </div>
+      </Panel>
+
+      {/* AI Provider Configuration */}
+      <Panel
+        title={isAr ? 'إعدادات الذكاء الاصطناعي' : 'AI provider settings'}
+        actions={
+          <Switch
+            checked={aiConfig.enabled}
+            onChange={(e) => saveAIConfig({ ...aiConfig, enabled: e.target.checked })}
+            label={isAr ? 'تفعيل' : 'Enabled'}
+          />
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <Field label={isAr ? 'المزود' : 'Provider'}>
+              <Select
+                value={aiConfig.provider}
+                onChange={(e) =>
+                  saveAIConfig({
+                    ...aiConfig,
+                    provider: e.target.value as 'gemini' | 'openai-compatible',
+                    model: e.target.value === 'gemini' ? 'gemini-helium' : 'gpt-4o-mini',
+                  })
+                }
+              >
+                <option value="gemini">Google Gemini (Server-managed)</option>
+                <option value="openai-compatible">OpenAI-compatible endpoint</option>
+              </Select>
+            </Field>
+            <Field label={isAr ? 'النموذج' : 'Model'}>
+              <Input
+                type="text"
+                value={aiConfig.model}
+                onChange={(e) => saveAIConfig({ ...aiConfig, model: e.target.value })}
+                className="font-mono-data"
               />
-            </label>
+            </Field>
+          </div>
+
+          {aiConfig.provider === 'gemini' ? (
+            <div className="space-y-3">
+              <Alert tone="info">
+                {isAr
+                  ? 'يتم تشغيل طلبات Gemini عبر الخادم تلقائياً لكل مستخدم دون الحاجة لإدخال مفتاح API في المتصفح.'
+                  : 'Gemini requests run on the server automatically for everyone who opens the app — no browser API key is required.'}
+              </Alert>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleTestAI}
+                  loading={testingAI}
+                >
+                  {isAr ? 'اختبار الاتصال' : 'Test connection'}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <Alert tone="warn" icon={<AlertTriangle className="w-4 h-4 shrink-0" />}>
+                {isAr
+                  ? 'عند استخدام مزود خارجي متوافق مع OpenAI، يتم إرسال المفتاح مباشرة من المتصفح إلى ذلك المزود ويُحفظ في sessionStorage افتراضياً.'
+                  : 'Custom OpenAI-compatible requests go directly from your browser to the endpoint you enter. Keys are kept in session storage by default and never logged.'}
+              </Alert>
+
+              <Field label="Chat Completions Endpoint URL">
+                <Input
+                  type="url"
+                  placeholder="https://api.openai.com/v1/chat/completions"
+                  value={aiConfig.endpoint}
+                  onChange={(e) => saveAIConfig({ ...aiConfig, endpoint: e.target.value })}
+                />
+              </Field>
+
+              <Field label={isAr ? 'مفتاح API' : 'API Key'}>
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Enter your own API key…"
+                  className="font-mono-data"
+                />
+              </Field>
+
+              <Check
+                checked={persistWarningAck}
+                onChange={(e) => setPersistWarningAck(e.target.checked)}
+                label={
+                  isAr
+                    ? 'أوافق على حفظ المفتاح محلياً في المتصفح (localStorage) عبر الجلسات. أدرك أن التخزين في المتصفح ليس خزنة مشفرة.'
+                    : 'Optionally persist my key in localStorage across browser sessions (I understand browser storage is not completely secure).'
+                }
+              />
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button type="button" variant="primary" size="sm" onClick={handleSaveAI}>
+                  {isAr ? 'حفظ الإعدادات' : 'Save key'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleTestAI}
+                  loading={testingAI}
+                  disabled={!apiKeyInput.trim()}
+                >
+                  {isAr ? 'اختبار الاتصال' : 'Test connection'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost-danger"
+                  size="sm"
+                  onClick={() => {
+                    setApiKeyInput('');
+                    saveAIApiKey('', false);
+                    saveAIConfig({ ...aiConfig, enabled: false, persistLocally: false });
+                    setPersistWarningAck(false);
+                    pushToast(isAr ? 'تم حذف المفتاح.' : 'API key removed.', 'info');
+                  }}
+                >
+                  {isAr ? 'حذف المفتاح' : 'Remove credentials'}
+                </Button>
+              </div>
+            </div>
           )}
+          {testResult && <p className="text-xs font-mono-data text-[var(--ink-secondary)]">{testResult}</p>}
         </div>
-      </section>
-
-      {/* Optional AI BYOK Configuration */}
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-base font-semibold text-[var(--ink)]">
-            {isAr ? 'الذكاء الاصطناعي الاختياري (BYOK)' : 'Optional AI provider (BYOK)'}
-          </h2>
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ink)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={aiConfig.enabled}
-              onChange={(e) => saveAIConfig({ ...aiConfig, enabled: e.target.checked })}
-            />
-            <span>{isAr ? 'تفعيل' : 'Enabled'}</span>
-          </label>
-        </div>
-
-        <div className="rounded-lg bg-[var(--warning-soft)] p-3.5 text-xs text-[var(--warning)] flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <p>
-            {isAr
-              ? 'لأن المنصة بدون خادم، يتم إرسال مفتاح API مباشرة من المتصفح إلى المزود. يُحفظ المفتاح في sessionStorage افتراضياً ولا يُسجّل في أي مكان.'
-              : 'Because there is no backend, requests go directly from your browser to the configured provider. API keys are kept in session storage by default and never logged or embedded.'}
-          </p>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-4">
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'المزود' : 'Provider'}</span>
-            <select
-              value={aiConfig.provider}
-              onChange={(e) =>
-                saveAIConfig({
-                  ...aiConfig,
-                  provider: e.target.value as 'gemini' | 'openai-compatible',
-                  model: e.target.value === 'gemini' ? 'gemini-2.0-flash' : 'gpt-4o-mini',
-                })
-              }
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            >
-              <option value="gemini">Google Gemini API</option>
-              <option value="openai-compatible">OpenAI-compatible endpoint</option>
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'النموذج' : 'Model'}</span>
-            <input
-              type="text"
-              value={aiConfig.model}
-              onChange={(e) => saveAIConfig({ ...aiConfig, model: e.target.value })}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm font-mono-data text-[var(--ink)]"
-            />
-          </label>
-        </div>
-
-        {aiConfig.provider === 'openai-compatible' && (
-          <label className="block">
-            <span className="text-xs text-[var(--ink-muted)]">Chat Completions Endpoint URL</span>
-            <input
-              type="url"
-              placeholder="https://api.openai.com/v1/chat/completions"
-              value={aiConfig.endpoint}
-              onChange={(e) => saveAIConfig({ ...aiConfig, endpoint: e.target.value })}
-              className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-            />
-          </label>
-        )}
-
-        <label className="block">
-          <span className="text-xs text-[var(--ink-muted)]">{isAr ? 'مفتاح API' : 'API Key'}</span>
-          <input
-            type="password"
-            autoComplete="off"
-            value={apiKeyInput}
-            onChange={(e) => setApiKeyInput(e.target.value)}
-            placeholder="Enter your own API key…"
-            className="mt-1 w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm font-mono-data text-[var(--ink)]"
-          />
-        </label>
-
-        <label className="flex items-start gap-2 text-xs text-[var(--ink-secondary)] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={persistWarningAck}
-            onChange={(e) => setPersistWarningAck(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            {isAr
-              ? 'أوافق على حفظ المفتاح محلياً في المتصفح (localStorage) عبر الجلسات. أدرك أن التخزين في المتصفح ليس خزنة مشفرة.'
-              : 'Optionally persist my key in localStorage across browser sessions (I understand browser storage is not completely secure).'}
-          </span>
-        </label>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button type="button" onClick={handleSaveAI} className="px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium cursor-pointer">
-            {isAr ? 'حفظ الإعدادات' : 'Save key'}
-          </button>
-          <button type="button" onClick={handleTestAI} disabled={testingAI || !apiKeyInput.trim()} className="px-4 py-2 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--ink)] disabled:opacity-40 cursor-pointer">
-            {testingAI ? 'Testing…' : isAr ? 'اختبار الاتصال' : 'Test connection'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setApiKeyInput('');
-              saveAIApiKey('', false);
-              saveAIConfig({ ...aiConfig, enabled: false, persistLocally: false });
-              setPersistWarningAck(false);
-              pushToast(isAr ? 'تم حذف المفتاح.' : 'API key removed.', 'info');
-            }}
-            className="px-3 py-2 text-xs text-[var(--danger)] hover:underline cursor-pointer"
-          >
-            {isAr ? 'حذف المفتاح' : 'Remove credentials'}
-          </button>
-        </div>
-        {testResult && <p className="text-xs font-mono-data text-[var(--ink-secondary)]">{testResult}</p>}
-      </section>
+      </Panel>
 
       {/* Local Data Management */}
-      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="font-display text-base font-semibold text-[var(--ink)]">
-            {isAr ? 'البيانات المحلية والنسخ الاحتياطي' : 'Local data & backups'}
-          </h2>
-          {storageInfo && (
-            <span className="font-mono-data text-xs text-[var(--ink-muted)]">
+      <Panel
+        title={isAr ? 'البيانات المحلية والنسخ الاحتياطي' : 'Local data & backups'}
+        actions={
+          storageInfo ? (
+            <Badge tone="mute">
               {fmtMB(storageInfo.usedBytes)} / {fmtMB(storageInfo.quotaBytes)}
-            </span>
+            </Badge>
+          ) : undefined
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2.5">
+            <Button type="button" variant="secondary" size="sm" onClick={handleExport}>
+              <Download className="w-3.5 h-3.5" />
+              <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
+              <Upload className="w-3.5 h-3.5" />
+              <span>{isAr ? 'استيراد JSON' : 'Import JSON'}</span>
+            </Button>
+            <input ref={fileRef} type="file" accept="application/json" onChange={handleImport} className="hidden" />
+            <Button type="button" variant="ghost-danger" size="sm" onClick={() => setConfirmClear(true)}>
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{isAr ? 'حذف جميع البيانات' : 'Delete all local data'}</span>
+            </Button>
+          </div>
+
+          {backupError && (
+            <Alert tone="bad">
+              <div className="w-full space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-xs">{backupError.message}</p>
+                  <button type="button" onClick={() => setBackupError(null)} aria-label="Dismiss error" className="cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {backupError.details.length > 0 && (
+                  <ul className="list-disc ps-4 space-y-0.5 opacity-90">
+                    {backupError.details.map((d, idx) => (
+                      <li key={idx} className="font-mono-data text-[11px]">{d}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </Alert>
+          )}
+
+          {backupPreview && (
+            <Glass inner className="rounded-2xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--ink)]">
+                    {isAr ? 'معاينة النسخة الاحتياطية قبل الاستيراد' : 'Backup preview'}
+                  </h3>
+                  <p className="text-xs text-[var(--ink-muted)] mt-0.5 font-mono-data">
+                    v{backupPreview.schemaVersion} · {backupPreview.exportedAt.slice(0, 10)} · {backupPreview.totalIncoming} records ({backupPreview.totalDuplicates} matching existing)
+                  </p>
+                </div>
+                <button type="button" onClick={resetImportState} aria-label="Cancel import preview" className="text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                {BACKUP_TABLE_KEYS.map((key) => {
+                  const stat = backupPreview.tables[key];
+                  return (
+                    <div key={key} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                      <p className="text-[var(--ink-muted)] truncate">{tableLabels[key]}</p>
+                      <p className="font-mono-data font-semibold text-[var(--ink)] mt-0.5">
+                        {stat.incoming}
+                        {stat.duplicates > 0 ? (
+                          <span className="text-[11px] font-normal text-[var(--warning)] ms-1">
+                            ({stat.duplicates} dup)
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap gap-4 text-xs">
+                <Radio
+                  name="import-mode"
+                  checked={importMode === 'merge'}
+                  onChange={() => { setImportMode('merge'); setConfirmReplace(false); }}
+                  label={isAr ? 'دمج مع البيانات الحالية (موصى به)' : 'Merge with existing data (recommended)'}
+                />
+                <Radio
+                  name="import-mode"
+                  checked={importMode === 'replace'}
+                  onChange={() => setImportMode('replace')}
+                  label={isAr ? 'استبدال جميع البيانات' : 'Replace all local data'}
+                />
+              </div>
+
+              {importMode === 'replace' && (
+                <Alert tone="bad">
+                  <Check
+                    checked={confirmReplace}
+                    onChange={(e) => setConfirmReplace(e.target.checked)}
+                    label={
+                      isAr
+                        ? 'أفهم أن خيار الاستبدال سيمسح جميع الجداول الحالية ويستبدلها بهذه النسخة بشكل ذرّي.'
+                        : 'I confirm that replacing will clear all 9 local tables and substitute this backup atomically.'
+                    }
+                  />
+                </Alert>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" size="sm" onClick={resetImportState}>
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </Button>
+                <Button
+                  type="button"
+                  variant={importMode === 'replace' ? 'danger' : 'primary'}
+                  size="sm"
+                  loading={importing}
+                  disabled={importMode === 'replace' && !confirmReplace}
+                  onClick={executeImport}
+                >
+                  {importMode === 'replace'
+                    ? isAr ? 'تأكيد الاستبدال' : 'Confirm Replace'
+                    : isAr ? 'تنفيذ الدمج' : 'Apply Merge'}
+                </Button>
+              </div>
+            </Glass>
+          )}
+
+          {importReport && (
+            <Alert tone="ok" icon={<CheckCircle2 className="w-4 h-4 shrink-0" />}>
+              <div className="text-xs space-y-0.5">
+                <p className="font-semibold">
+                  {isAr ? 'تقرير الاستيراد' : `Import complete (${importReport.mode})`}
+                </p>
+                <p className="font-mono-data opacity-90">
+                  +{importReport.totalInserted} inserted · {importReport.totalUpdated} updated · {importReport.totalSkippedDuplicates} duplicates skipped
+                </p>
+              </div>
+            </Alert>
+          )}
+
+          {confirmClear && (
+            <Alert tone="bad">
+              <div className="w-full flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-medium">
+                  {isAr ? 'سيتم حذف جميع الدروس المكتملة والمفردات والإعدادات نهائياً من هذا الجهاز.' : 'This permanently clears all progress, vocabulary, and keys on this device.'}
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClear(false)}>
+                    {isAr ? 'إلغاء' : 'Cancel'}
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={handleClearAll}>
+                    {isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
+                  </Button>
+                </div>
+              </div>
+            </Alert>
           )}
         </div>
-
-        <div className="flex flex-wrap gap-2.5">
-          <button type="button" onClick={handleExport} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer">
-            <Download className="w-3.5 h-3.5" />
-            <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
-          </button>
-          <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer">
-            <Upload className="w-3.5 h-3.5" />
-            <span>{isAr ? 'استيراد JSON' : 'Import JSON'}</span>
-          </button>
-          <input ref={fileRef} type="file" accept="application/json" onChange={handleImport} className="hidden" />
-          <button type="button" onClick={() => setConfirmClear(true)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--danger)]/40 text-xs font-medium text-[var(--danger)] hover:bg-[var(--danger-soft)] cursor-pointer">
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>{isAr ? 'حذف جميع البيانات' : 'Delete all local data'}</span>
-          </button>
-        </div>
-
-        {confirmClear && (
-          <div className="rounded-lg bg-[var(--danger-soft)] p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[var(--danger)] font-medium">
-              {isAr ? 'سيتم حذف جميع الدروس المكتملة والمفردات والإعدادات نهائياً من هذا الجهاز.' : 'This permanently clears all progress, vocabulary, and keys on this device.'}
-            </p>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setConfirmClear(false)} className="px-3 py-1.5 rounded bg-[var(--surface)] text-xs text-[var(--ink)] cursor-pointer">
-                {isAr ? 'إلغاء' : 'Cancel'}
-              </button>
-              <button type="button" onClick={handleClearAll} className="px-3 py-1.5 rounded bg-[var(--danger)] text-white text-xs font-semibold cursor-pointer">
-                {isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
+      </Panel>
     </div>
   );
 };

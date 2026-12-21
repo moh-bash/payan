@@ -36,7 +36,7 @@ export interface ConversationHistoryRecord {
   lastPracticedAt: string;
 }
 
-class BayanDatabase extends Dexie {
+export class BayanDatabase extends Dexie {
   profile!: EntityTable<UserProfile, 'id'>;
   lessonProgress!: EntityTable<LessonProgress, 'lessonId'>;
   vocabulary!: EntityTable<VocabItem, 'id'>;
@@ -47,8 +47,8 @@ class BayanDatabase extends Dexie {
   conversationHistory!: EntityTable<ConversationHistoryRecord, 'id'>;
   aiContent!: EntityTable<GeneratedAIItem, 'id'>;
 
-  constructor() {
-    super('bayan_language_studio_db');
+  constructor(name = 'bayan_language_studio_db') {
+    super(name);
     this.version(1).stores({
       profile: 'id',
       lessonProgress: 'lessonId, completed, lastCompletedAt',
@@ -65,21 +65,44 @@ class BayanDatabase extends Dexie {
 
 export const db = new BayanDatabase();
 
-export async function exportAllDataAsJson(): Promise<string> {
-  const payload = {
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const anyErr = err as { name?: string; message?: string };
+  return (
+    anyErr.name === 'QuotaExceededError' ||
+    /QuotaExceeded|quota exceeded|storage quota/i.test(anyErr.message ?? '')
+  );
+}
+
+export function getAllDatabaseTables(targetDb: BayanDatabase = db) {
+  return [
+    targetDb.profile,
+    targetDb.lessonProgress,
+    targetDb.vocabulary,
+    targetDb.activityLogs,
+    targetDb.bookmarks,
+    targetDb.readingHistory,
+    targetDb.listeningHistory,
+    targetDb.conversationHistory,
+    targetDb.aiContent,
+  ];
+}
+
+export async function exportAllDataAsJson(targetDb: BayanDatabase = db): Promise<string> {
+  const payload = await targetDb.transaction('r', getAllDatabaseTables(targetDb), async () => ({
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),
-    app: 'bayan-language-studio',
-    profile: await db.profile.toArray(),
-    lessonProgress: await db.lessonProgress.toArray(),
-    vocabulary: await db.vocabulary.toArray(),
-    activityLogs: await db.activityLogs.toArray(),
-    bookmarks: await db.bookmarks.toArray(),
-    readingHistory: await db.readingHistory.toArray(),
-    listeningHistory: await db.listeningHistory.toArray(),
-    conversationHistory: await db.conversationHistory.toArray(),
-    aiContent: await db.aiContent.toArray(),
-  };
+    app: 'bayan-language-studio' as const,
+    profile: await targetDb.profile.toArray(),
+    lessonProgress: await targetDb.lessonProgress.toArray(),
+    vocabulary: await targetDb.vocabulary.toArray(),
+    activityLogs: await targetDb.activityLogs.toArray(),
+    bookmarks: await targetDb.bookmarks.toArray(),
+    readingHistory: await targetDb.readingHistory.toArray(),
+    listeningHistory: await targetDb.listeningHistory.toArray(),
+    conversationHistory: await targetDb.conversationHistory.toArray(),
+    aiContent: await targetDb.aiContent.toArray(),
+  }));
   return JSON.stringify(payload, null, 2);
 }
 
@@ -98,33 +121,25 @@ export async function estimateStorageUsage(): Promise<{ usedBytes: number; quota
   return null;
 }
 
-export async function clearAllLocalData(): Promise<void> {
-  await db.transaction(
-    'rw',
-    [
-      db.profile,
-      db.lessonProgress,
-      db.vocabulary,
-      db.activityLogs,
-      db.bookmarks,
-      db.readingHistory,
-      db.listeningHistory,
-      db.conversationHistory,
-      db.aiContent,
-    ],
-    async () => {
-      await db.profile.clear();
-      await db.lessonProgress.clear();
-      await db.vocabulary.clear();
-      await db.activityLogs.clear();
-      await db.bookmarks.clear();
-      await db.readingHistory.clear();
-      await db.listeningHistory.clear();
-      await db.conversationHistory.clear();
-      await db.aiContent.clear();
-    }
-  );
-  sessionStorage.removeItem('bayan_ai_key');
-  localStorage.removeItem('bayan_ai_key_persisted');
-  localStorage.removeItem('bayan_theme');
+export async function clearAllLocalData(targetDb: BayanDatabase = db): Promise<void> {
+  await targetDb.transaction('rw', getAllDatabaseTables(targetDb), async () => {
+    await targetDb.profile.clear();
+    await targetDb.lessonProgress.clear();
+    await targetDb.vocabulary.clear();
+    await targetDb.activityLogs.clear();
+    await targetDb.bookmarks.clear();
+    await targetDb.readingHistory.clear();
+    await targetDb.listeningHistory.clear();
+    await targetDb.conversationHistory.clear();
+    await targetDb.aiContent.clear();
+  });
+  if (typeof sessionStorage !== 'undefined') {
+    sessionStorage.removeItem('bayan_ai_key');
+  }
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('bayan_ai_key_persisted');
+    localStorage.removeItem('bayan_theme');
+    localStorage.removeItem('bayan_ai_config');
+    localStorage.removeItem('bayan_translation_config');
+  }
 }

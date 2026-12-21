@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Bookmark, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { Badge, Button, Card, Empty, Input, PageHead, Panel, Search as InsSearch, Seg } from '@insiyab/react';
+import { Bookmark, BookOpen, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { getAllVocabForDirection } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
@@ -77,101 +78,81 @@ export const VocabularyPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[var(--ink-muted)]">
-            {isAr ? `${myWords.length} كلمة محفوظة · ${curriculumWords.length} من المنهج` : `${myWords.length} saved · ${curriculumWords.length} in curriculum`}
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-            {isAr ? 'بنك المفردات' : 'Vocabulary'}
-          </h1>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setShowAdd((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium hover:bg-[var(--brand-hover)] cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{isAr ? 'إضافة كلمة' : 'Add Word'}</span>
-        </button>
-      </div>
+      <PageHead
+        eyebrow={
+          isAr
+            ? `${myWords.length} كلمة محفوظة · ${curriculumWords.length} من المنهج`
+            : `${myWords.length} saved · ${curriculumWords.length} in curriculum`
+        }
+        title={isAr ? 'بنك المفردات' : 'Vocabulary'}
+        actions={
+          <Button type="button" variant="primary" size="sm" onClick={() => setShowAdd((v) => !v)}>
+            <Plus className="w-4 h-4" />
+            <span>{isAr ? 'إضافة كلمة' : 'Add Word'}</span>
+          </Button>
+        }
+      />
 
       {showAdd && (
-        <form onSubmit={handleAdd} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 grid sm:grid-cols-2 gap-3.5">
-          <input
-            type="text"
-            required
-            dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'}
-            value={newWord}
-            onChange={(e) => setNewWord(e.target.value)}
-            placeholder={isAr ? 'الكلمة المستهدفة' : 'Target word (Arabic or English)'}
-            className="px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-          />
-          <input
-            type="text"
-            required
-            value={newTranslation}
-            onChange={(e) => setNewTranslation(e.target.value)}
-            placeholder={isAr ? 'المعنى' : 'Translation'}
-            className="px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-          />
-          <input
-            type="text"
-            value={newPron}
-            onChange={(e) => setNewPron(e.target.value)}
-            placeholder={isAr ? 'النطق (اختياري)' : 'Pronunciation (optional)'}
-            className="px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-          />
-          <input
-            type="text"
-            value={newExample}
-            onChange={(e) => setNewExample(e.target.value)}
-            placeholder={isAr ? 'جملة مثال (اختياري)' : 'Example sentence (optional)'}
-            className="px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)]"
-          />
-          <div className="sm:col-span-2 flex justify-end gap-2">
-            <button type="button" onClick={() => setShowAdd(false)} className="px-4 py-2 rounded-lg text-xs text-[var(--ink-secondary)] cursor-pointer">
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </button>
-            <button type="submit" className="px-5 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold cursor-pointer">
-              {isAr ? 'حفظ الكلمة' : 'Save Word'}
-            </button>
-          </div>
-        </form>
+        <Panel title={isAr ? 'إضافة كلمة جديدة' : 'Add a custom word'}>
+          <form onSubmit={handleAdd} className="grid sm:grid-cols-2 gap-3.5">
+            <Input
+              type="text"
+              required
+              dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'}
+              value={newWord}
+              onChange={(e) => setNewWord(e.target.value)}
+              placeholder={isAr ? 'الكلمة المستهدفة' : 'Target word (Arabic or English)'}
+            />
+            <Input
+              type="text"
+              required
+              value={newTranslation}
+              onChange={(e) => setNewTranslation(e.target.value)}
+              placeholder={isAr ? 'المعنى' : 'Translation'}
+            />
+            <Input
+              type="text"
+              value={newPron}
+              onChange={(e) => setNewPron(e.target.value)}
+              placeholder={isAr ? 'النطق (اختياري)' : 'Pronunciation (optional)'}
+            />
+            <Input
+              type="text"
+              value={newExample}
+              onChange={(e) => setNewExample(e.target.value)}
+              placeholder={isAr ? 'جملة مثال (اختياري)' : 'Example sentence (optional)'}
+            />
+            <div className="sm:col-span-2 flex justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </Button>
+              <Button type="submit" variant="primary" size="sm">
+                {isAr ? 'حفظ الكلمة' : 'Save Word'}
+              </Button>
+            </div>
+          </form>
+        </Panel>
       )}
 
       {/* Search + Segmented Control */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-lg bg-[var(--surface-subtle)]">
-          <button
-            type="button"
-            onClick={() => setTab('saved')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-              tab === 'saved' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--ink-muted)]'
-            }`}
-          >
-            {isAr ? `كلماتك المحفوظة (${myWords.length})` : `My Deck (${myWords.length})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('curriculum')}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-              tab === 'curriculum' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--ink-muted)]'
-            }`}
-          >
-            {isAr ? `معجم المنهج (${curriculumWords.length})` : `Curriculum Lexicon (${curriculumWords.length})`}
-          </button>
-        </div>
+        <Seg
+          label={isAr ? 'تصفية المفردات' : 'Vocabulary view'}
+          value={tab}
+          onValueChange={(val) => setTab(val as 'saved' | 'curriculum')}
+          options={[
+            { value: 'saved', label: isAr ? `كلماتك المحفوظة (${myWords.length})` : `My Deck (${myWords.length})` },
+            { value: 'curriculum', label: isAr ? `معجم المنهج (${curriculumWords.length})` : `Curriculum Lexicon (${curriculumWords.length})` },
+          ]}
+        />
 
-        <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-[var(--ink-muted)] absolute top-1/2 -translate-y-1/2 start-3" />
-          <input
-            type="search"
+        <div className="w-full sm:w-64">
+          <InsSearch
+            icon={<Search className="w-4 h-4" />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={isAr ? 'ابحث في الكلمات…' : 'Search words…'}
-            className="w-full ps-9 pe-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--ink)]"
           />
         </div>
       </div>
@@ -179,24 +160,25 @@ export const VocabularyPage: React.FC = () => {
       {/* Word List */}
       {tab === 'saved' ? (
         myWords.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-            <p className="text-sm text-[var(--ink-secondary)]">
-              {isAr
-                ? 'لم تحفظ كلمات بعد. يمكنك حفظ كلمات من معجم المنهج أو الضغط على أي كلمة داخل الدروس.'
-                : 'No saved words yet. Add words from the Curriculum Lexicon or click any word inside lessons and reading passages.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setTab('curriculum')}
-              className="mt-4 px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium cursor-pointer"
+          <Panel>
+            <Empty
+              icon={<BookOpen className="w-6 h-6" />}
+              title={isAr ? 'لم تحفظ كلمات بعد' : 'No saved words yet'}
+              hint={
+                isAr
+                  ? 'يمكنك حفظ كلمات من معجم المنهج أو الضغط على أي كلمة داخل الدروس.'
+                  : 'Add words from the Curriculum Lexicon or click any word inside lessons and reading passages.'
+              }
             >
-              {isAr ? 'تصفح معجم المنهج' : 'Browse Curriculum Lexicon'}
-            </button>
-          </div>
+              <Button type="button" variant="primary" size="sm" onClick={() => setTab('curriculum')}>
+                {isAr ? 'تصفح معجم المنهج' : 'Browse Curriculum Lexicon'}
+              </Button>
+            </Empty>
+          </Panel>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {myWords.map((v) => (
-              <div key={v.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-3">
+              <Card key={v.id} hoverable className="p-5 flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <span dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'} className={`text-xl font-bold text-[var(--ink)] ${direction === 'en-to-ar' ? 'font-arabic' : 'font-display'}`}>
@@ -204,37 +186,44 @@ export const VocabularyPage: React.FC = () => {
                     </span>
                     <div className="flex items-center gap-1">
                       <AudioButton text={v.word} lang={ttsLang} />
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
                         onClick={() => toggleFavoriteWord(v.id)}
                         aria-label="Favorite word"
-                        className="p-1.5 rounded-lg text-[var(--ink-muted)] hover:text-[var(--warning)] cursor-pointer"
                       >
                         <Star className={`w-3.5 h-3.5 ${v.favorite ? 'fill-[var(--warning)] text-[var(--warning)]' : ''}`} />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                   <p className="mt-1 text-sm font-medium text-[var(--sky)]">{v.translation}</p>
-                  <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                    {v.status ?? 'new'} · {v.topic} {v.ipa ? `· ${v.ipa}` : ''}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Badge tone={v.status === 'mastered' ? 'ok' : v.status === 'learning' ? 'info' : 'mute'}>
+                      {v.status ?? 'new'}
+                    </Badge>
+                    <Badge tone="mute">{v.topic}</Badge>
+                    {v.ipa && <span className="text-[11px] font-mono-data text-[var(--ink-muted)]">{v.ipa}</span>}
+                  </div>
                   {v.exampleSentence && (
                     <p className="mt-2.5 text-xs text-[var(--ink-secondary)]">
-                      <span className={direction === 'en-to-ar' ? 'font-arabic' : ''}>{v.exampleSentence}</span>
+                      <span className={direction === 'en-to-ar' ? 'font-arabic text-sm' : ''}>{v.exampleSentence}</span>
                     </p>
                   )}
                 </div>
                 <div className="pt-2 border-t border-[var(--border)] flex justify-end">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost-danger"
+                    size="sm"
                     onClick={() => deleteVocabularyWord(v.id)}
-                    className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--danger)] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{isAr ? 'حذف' : 'Remove'}</span>
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         )
@@ -243,7 +232,7 @@ export const VocabularyPage: React.FC = () => {
           {curriculumWords.map((v) => {
             const isSaved = savedIds.has(v.id);
             return (
-              <div key={v.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-3">
+              <Card key={v.id} hoverable className="p-5 flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <span dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'} className={`text-xl font-bold text-[var(--ink)] ${direction === 'en-to-ar' ? 'font-arabic' : 'font-display'}`}>
@@ -252,27 +241,27 @@ export const VocabularyPage: React.FC = () => {
                     <AudioButton text={v.word} lang={ttsLang} />
                   </div>
                   <p className="mt-1 text-sm font-medium text-[var(--sky)]">{v.translation}</p>
-                  <p className="text-xs text-[var(--ink-muted)] font-mono-data mt-0.5">
-                    {v.pronunciation} · {v.level} · {v.topic}
-                  </p>
-                  <p className="mt-2 text-xs text-[var(--ink-secondary)]">
-                    <span className={direction === 'en-to-ar' ? 'font-arabic' : ''}>{v.exampleSentence}</span>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <Badge tone="brand">{v.level}</Badge>
+                    <Badge tone="mute">{v.topic}</Badge>
+                    {v.pronunciation && <span className="text-[11px] text-[var(--ink-muted)] font-mono-data">{v.pronunciation}</span>}
+                  </div>
+                  <p className="mt-2.5 text-xs text-[var(--ink-secondary)]">
+                    <span className={direction === 'en-to-ar' ? 'font-arabic text-sm' : ''}>{v.exampleSentence}</span>
                   </p>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant={isSaved ? 'ghost-success' : 'secondary'}
+                  size="sm"
+                  full
                   disabled={isSaved}
                   onClick={() => saveVocabularyWord(v)}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:cursor-default ${
-                    isSaved
-                      ? 'bg-[var(--sage-soft)] text-[var(--sage)]'
-                      : 'border border-[var(--border-strong)] bg-[var(--canvas)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
-                  }`}
                 >
                   <Bookmark className="w-3.5 h-3.5" />
                   <span>{isSaved ? (isAr ? 'محفوظة' : 'In your deck') : (isAr ? 'إضافة إلى المراجعة' : 'Add to review')}</span>
-                </button>
-              </div>
+                </Button>
+              </Card>
             );
           })}
         </div>

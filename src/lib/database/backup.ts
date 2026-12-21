@@ -1,0 +1,509 @@
+import { normalizeForMatch } from '../utilities/tokenize';
+import { ExportPayloadSchema, type ExportPayload } from '../validation/schemas';
+import { db, getAllDatabaseTables, isQuotaExceededError, type BayanDatabase } from './db';
+
+export const BACKUP_SCHEMA_VERSION = 1;
+
+export type BackupTableKey =
+  | 'profile'
+  | 'lessonProgress'
+  | 'vocabulary'
+  | 'activityLogs'
+  | 'bookmarks'
+  | 'readingHistory'
+  | 'listeningHistory'
+  | 'conversationHistory'
+  | 'aiContent';
+
+export const BACKUP_TABLE_KEYS: BackupTableKey[] = [
+  'profile',
+  'lessonProgress',
+  'vocabulary',
+  'activityLogs',
+  'bookmarks',
+  'readingHistory',
+  'listeningHistory',
+  'conversationHistory',
+  'aiContent',
+];
+
+export interface TableCountSummary {
+  incoming: number;
+  existing: number;
+  duplicates: number;
+}
+
+export interface BackupPreview {
+  ok: true;
+  schemaVersion: number;
+  exportedAt: string;
+  payload: ExportPayload;
+  tables: Record<BackupTableKey, TableCountSummary>;
+  totalIncoming: number;
+  totalDuplicates: number;
+}
+
+export interface BackupValidationError {
+  ok: false;
+  error: string;
+  details: string[];
+}
+
+export interface TableImportResult {
+  inserted: number;
+  updated: number;
+  skippedDuplicates: number;
+}
+
+export interface BackupImportResult {
+  ok: true;
+  mode: 'merge' | 'replace';
+  tables: Record<BackupTableKey, TableImportResult>;
+  totalInserted: number;
+  totalUpdated: number;
+  totalSkippedDuplicates: number;
+}
+
+export interface BackupImportFailure {
+  ok: false;
+  error: string;
+}
+
+function vocabFingerprint(direction: string, word: string): string {
+  return `${direction}::${normalizeForMatch(word)}`;
+}
+
+function activityLogFingerprint(log: {
+  date: string;
+  timestamp: string;
+  kind: string;
+  title: string;
+  xpEarned: number;
+}): string {
+  return `${log.date}|${log.timestamp}|${log.kind}|${log.title}|${log.xpEarned}`;
+}
+
+export function parseBackupPayload(rawJson: string): { ok: true; payload: ExportPayload } | BackupValidationError {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rawJson);
+  } catch {
+    return {
+      ok: false,
+      error: 'Invalid JSON syntax. Please select a valid Bayān backup file.',
+      details: [],
+    };
+  }
+
+  const parsed = ExportPayloadSchema.safeParse(raw);
+  if (!parsed.success) {
+    const details = parsed.error.issues.slice(0, 8).map((issue) => {
+      const path = issue.path.length ? issue.path.join('.') : 'root';
+      return `${path}: ${issue.message}`;
+    });
+    return {
+      ok: false,
+      error: 'Backup file failed schema validation. No existing data was modified.',
+      details,
+    };
+  }
+
+  return { ok: true, payload: parsed.data };
+}
+
+export async function previewBackupImport(
+  rawJson: string,
+  targetDb: BayanDatabase = db
+): Promise<BackupPreview | BackupValidationError> {
+  const parsed = parseBackupPayload(rawJson);
+  if (!parsed.ok) return parsed;
+
+  const { payload } = parsed;
+
+  const [
+    existingProfile,
+    existingLessons,
+    existingVocab,
+    existingLogs,
+    existingBookmarks,
+    existingReading,
+    existingListening,
+    existingConvo,
+    existingAI,
+  ] = await targetDb.transaction('r', getAllDatabaseTables(targetDb), () =>
+    Promise.all([
+      targetDb.profile.toArray(),
+      targetDb.lessonProgress.toArray(),
+      targetDb.vocabulary.toArray(),
+      targetDb.activityLogs.toArray(),
+      targetDb.bookmarks.toArray(),
+      targetDb.readingHistory.toArray(),
+      targetDb.listeningHistory.toArray(),
+      targetDb.conversationHistory.toArray(),
+      targetDb.aiContent.toArray(),
+    ])
+  );
+
+  const profileIds = new Set(existingProfile.map((p) => p.id));
+  const lessonIds = new Set(existingLessons.map((l) => l.lessonId));
+  const vocabKeys = new Set(existingVocab.map((v) => vocabFingerprint(v.direction, v.word)));
+  const vocabIds = new Set(existingVocab.map((v) => v.id));
+  const logFingerprints = new Set(existingLogs.map(activityLogFingerprint));
+  const bookmarkIds = new Set(existingBookmarks.map((b) => b.id));
+  const readingIds = new Set(existingReading.map((r) => r.id));
+  const listeningIds = new Set(existingListening.map((l) => l.id));
+  const convoIds = new Set(existingConvo.map((c) => c.id));
+  const aiIds = new Set(existingAI.map((a) => a.id));
+
+  const tables: Record<BackupTableKey, TableCountSummary> = {
+    profile: {
+      incoming: payload.profile.length,
+      existing: existingProfile.length,
+      duplicates: payload.profile.filter((p) => profileIds.has(p.id)).length,
+    },
+    lessonProgress: {
+      incoming: payload.lessonProgress.length,
+      existing: existingLessons.length,
+      duplicates: payload.lessonProgress.filter((l) => lessonIds.has(l.lessonId)).length,
+    },
+    vocabulary: {
+      incoming: payload.vocabulary.length,
+      existing: existingVocab.length,
+      duplicates: payload.vocabulary.filter(
+        (v) => vocabIds.has(v.id) || vocabKeys.has(vocabFingerprint(v.direction, v.word))
+      ).length,
+    },
+    activityLogs: {
+      incoming: payload.activityLogs.length,
+      existing: existingLogs.length,
+      duplicates: payload.activityLogs.filter((l) => logFingerprints.has(activityLogFingerprint(l))).length,
+    },
+    bookmarks: {
+      incoming: payload.bookmarks.length,
+      existing: existingBookmarks.length,
+      duplicates: payload.bookmarks.filter((b) => bookmarkIds.has(b.id)).length,
+    },
+    readingHistory: {
+      incoming: payload.readingHistory.length,
+      existing: existingReading.length,
+      duplicates: payload.readingHistory.filter((r) => readingIds.has(r.id)).length,
+    },
+    listeningHistory: {
+      incoming: payload.listeningHistory.length,
+      existing: existingListening.length,
+      duplicates: payload.listeningHistory.filter((l) => listeningIds.has(l.id)).length,
+    },
+    conversationHistory: {
+      incoming: payload.conversationHistory.length,
+      existing: existingConvo.length,
+      duplicates: payload.conversationHistory.filter((c) => convoIds.has(c.id)).length,
+    },
+    aiContent: {
+      incoming: payload.aiContent.length,
+      existing: existingAI.length,
+      duplicates: payload.aiContent.filter((a) => aiIds.has(a.id)).length,
+    },
+  };
+
+  const totalIncoming = BACKUP_TABLE_KEYS.reduce((s, k) => s + tables[k].incoming, 0);
+  const totalDuplicates = BACKUP_TABLE_KEYS.reduce((s, k) => s + tables[k].duplicates, 0);
+
+  return {
+    ok: true,
+    schemaVersion: payload.schemaVersion,
+    exportedAt: payload.exportedAt,
+    payload,
+    tables,
+    totalIncoming,
+    totalDuplicates,
+  };
+}
+
+function emptyTableResult(): TableImportResult {
+  return { inserted: 0, updated: 0, skippedDuplicates: 0 };
+}
+
+/**
+ * Atomically imports all 9 tables into IndexedDB.
+ * In `merge` mode, preserves existing progress by merging best scores, deduplicating
+ * normalized vocabulary words and activity logs, and inserting new records.
+ * In `replace` mode, clears all 9 tables and writes the validated backup inside one transaction.
+ * Any failure rolls back the entire transaction so local data is never left half-restored.
+ */
+export async function importBackupData(
+  rawJson: string,
+  mode: 'merge' | 'replace',
+  targetDb: BayanDatabase = db
+): Promise<BackupImportResult | BackupImportFailure> {
+  const parsed = parseBackupPayload(rawJson);
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error };
+  }
+
+  const { payload } = parsed;
+  const results: Record<BackupTableKey, TableImportResult> = {
+    profile: emptyTableResult(),
+    lessonProgress: emptyTableResult(),
+    vocabulary: emptyTableResult(),
+    activityLogs: emptyTableResult(),
+    bookmarks: emptyTableResult(),
+    readingHistory: emptyTableResult(),
+    listeningHistory: emptyTableResult(),
+    conversationHistory: emptyTableResult(),
+    aiContent: emptyTableResult(),
+  };
+
+  try {
+    await targetDb.transaction('rw', getAllDatabaseTables(targetDb), async () => {
+      if (mode === 'replace') {
+        await Promise.all([
+          targetDb.profile.clear(),
+          targetDb.lessonProgress.clear(),
+          targetDb.vocabulary.clear(),
+          targetDb.activityLogs.clear(),
+          targetDb.bookmarks.clear(),
+          targetDb.readingHistory.clear(),
+          targetDb.listeningHistory.clear(),
+          targetDb.conversationHistory.clear(),
+          targetDb.aiContent.clear(),
+        ]);
+
+        if (payload.profile.length) {
+          await targetDb.profile.bulkPut(payload.profile);
+          results.profile.inserted = payload.profile.length;
+        }
+        if (payload.lessonProgress.length) {
+          await targetDb.lessonProgress.bulkPut(payload.lessonProgress);
+          results.lessonProgress.inserted = payload.lessonProgress.length;
+        }
+        if (payload.vocabulary.length) {
+          const seenVocab = new Set<string>();
+          const uniqueVocab = [];
+          for (const v of payload.vocabulary) {
+            const fp = vocabFingerprint(v.direction, v.word);
+            if (seenVocab.has(fp)) {
+              results.vocabulary.skippedDuplicates += 1;
+              continue;
+            }
+            seenVocab.add(fp);
+            uniqueVocab.push(v);
+          }
+          await targetDb.vocabulary.bulkPut(uniqueVocab);
+          results.vocabulary.inserted = uniqueVocab.length;
+        }
+        if (payload.activityLogs.length) {
+          const seenLogs = new Set<string>();
+          const cleanLogs = [];
+          for (const log of payload.activityLogs) {
+            const fp = activityLogFingerprint(log);
+            if (seenLogs.has(fp)) {
+              results.activityLogs.skippedDuplicates += 1;
+              continue;
+            }
+            seenLogs.add(fp);
+            const { id: _dropId, ...withoutId } = log;
+            cleanLogs.push(withoutId);
+          }
+          await targetDb.activityLogs.bulkAdd(cleanLogs);
+          results.activityLogs.inserted = cleanLogs.length;
+        }
+        if (payload.bookmarks.length) {
+          await targetDb.bookmarks.bulkPut(payload.bookmarks);
+          results.bookmarks.inserted = payload.bookmarks.length;
+        }
+        if (payload.readingHistory.length) {
+          await targetDb.readingHistory.bulkPut(payload.readingHistory);
+          results.readingHistory.inserted = payload.readingHistory.length;
+        }
+        if (payload.listeningHistory.length) {
+          await targetDb.listeningHistory.bulkPut(payload.listeningHistory);
+          results.listeningHistory.inserted = payload.listeningHistory.length;
+        }
+        if (payload.conversationHistory.length) {
+          await targetDb.conversationHistory.bulkPut(payload.conversationHistory);
+          results.conversationHistory.inserted = payload.conversationHistory.length;
+        }
+        if (payload.aiContent.length) {
+          await targetDb.aiContent.bulkPut(payload.aiContent);
+          results.aiContent.inserted = payload.aiContent.length;
+        }
+        return;
+      }
+
+      // MERGE MODE
+      // 1. Profile
+      for (const incoming of payload.profile) {
+        const existing = await targetDb.profile.get(incoming.id);
+        if (!existing) {
+          await targetDb.profile.put(incoming);
+          results.profile.inserted += 1;
+        } else {
+          await targetDb.profile.put({
+            ...existing,
+            xp: Math.max(existing.xp, incoming.xp),
+            longestStreak: Math.max(existing.longestStreak, incoming.longestStreak),
+            streakDays: Math.max(existing.streakDays, incoming.streakDays),
+            onboardingCompleted: existing.onboardingCompleted || incoming.onboardingCompleted,
+          });
+          results.profile.updated += 1;
+        }
+      }
+
+      // 2. Lesson Progress
+      for (const incoming of payload.lessonProgress) {
+        const existing = await targetDb.lessonProgress.get(incoming.lessonId);
+        if (!existing) {
+          await targetDb.lessonProgress.put(incoming);
+          results.lessonProgress.inserted += 1;
+        } else {
+          await targetDb.lessonProgress.put({
+            lessonId: incoming.lessonId,
+            completed: existing.completed || incoming.completed,
+            bestScore: Math.max(existing.bestScore, incoming.bestScore),
+            attempts: Math.max(existing.attempts, incoming.attempts),
+            lastCompletedAt:
+              (incoming.lastCompletedAt ?? '') > (existing.lastCompletedAt ?? '')
+                ? incoming.lastCompletedAt
+                : existing.lastCompletedAt,
+            timeSpentSeconds: Math.max(existing.timeSpentSeconds, incoming.timeSpentSeconds),
+          });
+          results.lessonProgress.updated += 1;
+        }
+      }
+
+      // 3. Vocabulary (deduplicate by id AND normalized direction::word)
+      const existingVocab = await targetDb.vocabulary.toArray();
+      const vocabById = new Set(existingVocab.map((v) => v.id));
+      const vocabByFp = new Set(existingVocab.map((v) => vocabFingerprint(v.direction, v.word)));
+      for (const incoming of payload.vocabulary) {
+        const fp = vocabFingerprint(incoming.direction, incoming.word);
+        if (vocabById.has(incoming.id) || vocabByFp.has(fp)) {
+          results.vocabulary.skippedDuplicates += 1;
+          continue;
+        }
+        vocabById.add(incoming.id);
+        vocabByFp.add(fp);
+        await targetDb.vocabulary.put(incoming);
+        results.vocabulary.inserted += 1;
+      }
+
+      // 4. Activity Logs (deduplicate by composite fingerprint, avoid auto-increment ID collisions)
+      const existingLogs = await targetDb.activityLogs.toArray();
+      const existingLogFps = new Set(existingLogs.map(activityLogFingerprint));
+      const newLogs = [];
+      for (const incoming of payload.activityLogs) {
+        const fp = activityLogFingerprint(incoming);
+        if (existingLogFps.has(fp)) {
+          results.activityLogs.skippedDuplicates += 1;
+          continue;
+        }
+        existingLogFps.add(fp);
+        const { id: _dropId, ...withoutId } = incoming;
+        newLogs.push(withoutId);
+      }
+      if (newLogs.length) {
+        await targetDb.activityLogs.bulkAdd(newLogs);
+        results.activityLogs.inserted = newLogs.length;
+      }
+
+      // 5. Bookmarks
+      for (const incoming of payload.bookmarks) {
+        const existing = await targetDb.bookmarks.get(incoming.id);
+        if (existing) {
+          results.bookmarks.skippedDuplicates += 1;
+        } else {
+          await targetDb.bookmarks.put(incoming);
+          results.bookmarks.inserted += 1;
+        }
+      }
+
+      // 6. Reading History
+      for (const incoming of payload.readingHistory) {
+        const existing = await targetDb.readingHistory.get(incoming.id);
+        if (!existing) {
+          await targetDb.readingHistory.put(incoming);
+          results.readingHistory.inserted += 1;
+        } else {
+          await targetDb.readingHistory.put({
+            id: incoming.id,
+            completed: existing.completed || incoming.completed,
+            score: Math.max(existing.score ?? 0, incoming.score ?? 0) || undefined,
+            lastReadAt: incoming.lastReadAt > existing.lastReadAt ? incoming.lastReadAt : existing.lastReadAt,
+          });
+          results.readingHistory.updated += 1;
+        }
+      }
+
+      // 7. Listening History
+      for (const incoming of payload.listeningHistory) {
+        const existing = await targetDb.listeningHistory.get(incoming.id);
+        if (!existing) {
+          await targetDb.listeningHistory.put(incoming);
+          results.listeningHistory.inserted += 1;
+        } else {
+          await targetDb.listeningHistory.put({
+            id: incoming.id,
+            completed: existing.completed || incoming.completed,
+            score: Math.max(existing.score ?? 0, incoming.score ?? 0) || undefined,
+            lastListenedAt:
+              incoming.lastListenedAt > existing.lastListenedAt ? incoming.lastListenedAt : existing.lastListenedAt,
+          });
+          results.listeningHistory.updated += 1;
+        }
+      }
+
+      // 8. Conversation History
+      for (const incoming of payload.conversationHistory) {
+        const existing = await targetDb.conversationHistory.get(incoming.id);
+        if (!existing) {
+          await targetDb.conversationHistory.put(incoming);
+          results.conversationHistory.inserted += 1;
+        } else {
+          await targetDb.conversationHistory.put({
+            id: incoming.id,
+            completed: existing.completed || incoming.completed,
+            mode: incoming.lastPracticedAt > existing.lastPracticedAt ? incoming.mode : existing.mode,
+            lastPracticedAt:
+              incoming.lastPracticedAt > existing.lastPracticedAt ? incoming.lastPracticedAt : existing.lastPracticedAt,
+          });
+          results.conversationHistory.updated += 1;
+        }
+      }
+
+      // 9. AI Content
+      for (const incoming of payload.aiContent) {
+        const existing = await targetDb.aiContent.get(incoming.id);
+        if (existing) {
+          results.aiContent.skippedDuplicates += 1;
+        } else {
+          await targetDb.aiContent.put(incoming);
+          results.aiContent.inserted += 1;
+        }
+      }
+    });
+  } catch (err) {
+    if (isQuotaExceededError(err)) {
+      return {
+        ok: false,
+        error: 'Storage quota exceeded. Import was rolled back and your existing data is unchanged.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Import failed and was rolled back. Your existing data is unchanged.',
+    };
+  }
+
+  const totalInserted = BACKUP_TABLE_KEYS.reduce((s, k) => s + results[k].inserted, 0);
+  const totalUpdated = BACKUP_TABLE_KEYS.reduce((s, k) => s + results[k].updated, 0);
+  const totalSkippedDuplicates = BACKUP_TABLE_KEYS.reduce((s, k) => s + results[k].skippedDuplicates, 0);
+
+  return {
+    ok: true,
+    mode,
+    tables: results,
+    totalInserted,
+    totalUpdated,
+    totalSkippedDuplicates,
+  };
+}

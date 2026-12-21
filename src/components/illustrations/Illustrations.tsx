@@ -115,6 +115,40 @@ export const SceneIllustration: React.FC<{ scene?: string; className?: string }>
       </svg>
     );
   }
+  if (scene === 'breakfast') {
+    return (
+      <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+        <rect width="64" height="64" rx="14" className="fill-[#FBF2E6] dark:fill-[#2B2016]" />
+        <ellipse cx="32" cy="40" rx="19" ry="7" fill="#E8DCC8" />
+        <circle cx="26" cy="34" r="7" fill="#C85A38" />
+        <circle cx="38" cy="31" r="6" fill="#32645A" />
+        <path d="M18 24H30V29C30 32.3 27.3 35 24 35C20.7 35 18 32.3 18 29V24Z" className="fill-[#103240] dark:fill-[#65A9CC]" />
+        <path d="M40 20V25M44 18V24" stroke="#C85A38" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (scene === 'school') {
+    return (
+      <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+        <rect width="64" height="64" rx="14" className="fill-[#EAF2F0] dark:fill-[#152826]" />
+        <rect x="13" y="16" width="38" height="24" rx="4" fill="#32645A" />
+        <path d="M20 25H44M20 31H36" stroke="white" strokeWidth="2" strokeLinecap="round" />
+        <rect x="20" y="44" width="24" height="4" rx="2" fill="#C85A38" />
+        <path d="M16 48H48" className="stroke-[#103240] dark:stroke-[#9EB6C2]" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (scene === 'library') {
+    return (
+      <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+        <rect width="64" height="64" rx="14" className="fill-[#EEF1F3] dark:fill-[#182731]" />
+        <rect x="14" y="16" width="10" height="32" rx="2" fill="#103240" />
+        <rect x="26" y="20" width="10" height="28" rx="2" fill="#32645A" />
+        <rect x="38" y="14" width="11" height="34" rx="2" fill="#C85A38" />
+        <path d="M12 49H52" className="stroke-[#103240] dark:stroke-[#9EB6C2]" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
       <rect width="64" height="64" rx="14" className="fill-[#EEF1F3] dark:fill-[#182731]" />
@@ -124,3 +158,4 @@ export const SceneIllustration: React.FC<{ scene?: string; className?: string }>
     </svg>
   );
 };
+

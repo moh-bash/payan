@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Alert, Badge, Button, Card, Field, List, ListItem, PageHead, Panel, Seg, Textarea } from '@insiyab/react';
 import { AlertCircle, Flag, Settings, Sparkles } from 'lucide-react';
-import { callAIProvider, extractJsonFromText } from '../lib/ai/adapters';
+import { callAIProvider, checkServerGeminiStatus, extractJsonFromText } from '../lib/ai/adapters';
 import {
   AIGrammarResponseSchema,
   AIVocabSetSchema,
@@ -37,8 +38,23 @@ export const AITutorPage: React.FC = () => {
   const [writingResult, setWritingResult] = useState<AIWritingFeedback | null>(null);
   const [lastSavedId, setLastSavedId] = useState<string | null>(null);
 
+  const [serverGeminiConfigured, setServerGeminiConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (aiConfig.provider === 'gemini') {
+      checkServerGeminiStatus().then((status) => {
+        if (active) setServerGeminiConfigured(status.configured);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [aiConfig.provider]);
+
+  const isGemini = aiConfig.provider === 'gemini';
   const hasKey = Boolean(getSavedAIApiKey(aiConfig.persistLocally).trim());
-  const ready = aiConfig.enabled && hasKey;
+  const ready = aiConfig.enabled && (isGemini ? serverGeminiConfigured !== false : hasKey);
 
   const runGenerator = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,142 +117,145 @@ export const AITutorPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[var(--ink-muted)]">
-            {isAr ? 'ميزة اختيارية بمفتاحك الخاص (BYOK) — المنصة تعمل بالكامل بدونها' : 'Optional BYOK integration — the entire platform works offline without it'}
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-            {isAr ? 'المساعد الذكي' : 'AI Tutor Studio'}
-          </h1>
-        </div>
-        <button
-          type="button"
-          onClick={() => navigate('settings')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer"
-        >
-          <Settings className="w-3.5 h-3.5" />
-          <span>{isAr ? 'إعدادات الذكاء الاصطناعي' : 'AI Settings'}</span>
-        </button>
-      </div>
+      <PageHead
+        eyebrow={
+          isGemini
+            ? isAr ? 'يعمل عبر Gemini على الخادم — المنصة الأساسية تعمل أيضاً بدون إنترنت' : 'Powered by server-side Gemini — core curriculum also works offline'
+            : isAr ? 'ميزة اختيارية بمفتاحك الخاص — المنصة تعمل بالكامل بدونها' : 'Optional custom provider — the entire platform works offline without it'
+        }
+        title={isAr ? 'المساعد الذكي' : 'AI Tutor Studio'}
+        actions={
+          <Button type="button" variant="secondary" size="sm" onClick={() => navigate('settings')}>
+            <Settings className="w-3.5 h-3.5" />
+            <span>{isAr ? 'إعدادات الذكاء الاصطناعي' : 'AI Settings'}</span>
+          </Button>
+        }
+      />
 
       {!ready && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
+        <Alert tone="warn" icon={<AlertCircle className="w-5 h-5 shrink-0" />}>
+          <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="text-sm font-semibold text-[var(--ink)]">
-                {isAr ? 'الذكاء الاصطناعي غير مفعّل حالياً' : 'AI provider not configured'}
+              <h2 className="text-sm font-semibold">
+                {isGemini
+                  ? aiConfig.enabled
+                    ? isAr ? 'مفتاح Gemini غير مهيأ على الخادم' : 'Gemini is not configured on the server'
+                    : isAr ? 'الذكاء الاصطناعي معطّل حالياً' : 'AI Tutor is currently disabled'
+                  : isAr ? 'الذكاء الاصطناعي غير مفعّل حالياً' : 'AI provider not configured'}
               </h2>
-              <p className="mt-1 text-xs text-[var(--ink-secondary)] leading-relaxed">
-                {isAr
-                  ? 'يمكنك إضافة مفتاح Gemini API أو مزود متوافق مع OpenAI في الإعدادات. تبقى المفاتيح في جلسة المتصفح فقط افتراضياً.'
-                  : 'Add your own Google Gemini or OpenAI-compatible API key in Settings. Keys stay in session storage by default and are never embedded in the app.'}
+              <p className="mt-1 text-xs leading-relaxed opacity-90">
+                {isGemini
+                  ? aiConfig.enabled
+                    ? isAr
+                      ? 'يمكنك ضبط GEMINI_API_KEY في لوحة Settings > Secrets لتشغيل المساعد الذكي.'
+                      : 'Set GEMINI_API_KEY in Settings > Secrets to enable the server-side AI Tutor.'
+                    : isAr
+                      ? 'فعّل المساعد الذكي من صفحة الإعدادات لمتابعة الاستخدام.'
+                      : 'Enable the AI provider in Settings to resume generating exercises and feedback.'
+                  : isAr
+                    ? 'يمكنك إضافة مفتاح مزود متوافق مع OpenAI في الإعدادات أو التبديل إلى Gemini المدار عبر الخادم.'
+                    : 'Add your OpenAI-compatible API key in Settings, or switch back to server-managed Gemini.'}
               </p>
             </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => navigate('settings')}
+              className="whitespace-nowrap shrink-0"
+            >
+              {isAr ? 'تهيئة المزود' : 'Configure Provider'}
+            </Button>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate('settings')}
-            className="px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {isAr ? 'تهيئة المزود' : 'Configure Provider'}
-          </button>
-        </div>
+        </Alert>
       )}
 
-      <div className="inline-flex p-1 rounded-lg bg-[var(--surface-subtle)]">
-        {([
-          { id: 'vocab' as const, label: isAr ? 'توليد مفردات' : 'Vocabulary Generator' },
-          { id: 'grammar' as const, label: isAr ? 'مساعد القواعد' : 'Grammar Assistant' },
-          { id: 'writing' as const, label: isAr ? 'تصحيح الكتابة' : 'Writing Coach' },
-        ]).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => { setTool(t.id); setError(null); }}
-            className={`px-3.5 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-              tool === t.id ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--ink-muted)]'
-            }`}
+      <Seg
+        label={isAr ? 'أدوات المساعد الذكي' : 'AI tutor tools'}
+        value={tool}
+        onValueChange={(val) => { setTool(val as 'vocab' | 'grammar' | 'writing'); setError(null); }}
+        options={[
+          { value: 'vocab', label: isAr ? 'توليد مفردات' : 'Vocabulary Generator' },
+          { value: 'grammar', label: isAr ? 'مساعد القواعد' : 'Grammar Assistant' },
+          { value: 'writing', label: isAr ? 'تصحيح الكتابة' : 'Writing Coach' },
+        ]}
+      />
+
+      <Panel>
+        <form onSubmit={runGenerator} className="space-y-4">
+          <Field
+            label={
+              tool === 'vocab'
+                ? isAr ? 'أدخل موضوع المفردات (مثال: الطعام، المطار، التكنولوجيا)' : 'Enter a topic (e.g. Ordering food, Airport travel, Weather)'
+                : tool === 'grammar'
+                  ? isAr ? 'اطرح سؤالاً في القواعد' : 'Ask a grammar question'
+                  : isAr ? 'اكتب جملة أو فقرة لمراجعتها وتصحيحها' : 'Paste a sentence or short paragraph for feedback'
+            }
+            hint={isAr ? 'محتوى الذكاء الاصطناعي يحتاج مراجعة بشرية وليس بديلاً عن المنهج الموثق.' : 'AI outputs are validated with Zod, but always verify accuracy alongside verified lessons.'}
           >
-            {t.label}
-          </button>
-        ))}
-      </div>
+            <Textarea
+              rows={tool === 'writing' ? 4 : 2}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={
+                tool === 'vocab'
+                  ? isAr ? 'مثال: مفردات المطعم' : 'e.g. Food and cooking'
+                  : tool === 'grammar'
+                    ? isAr ? 'مثال: متى نستخدم present perfect؟' : 'e.g. When do Arabic nouns take tāʾ marbūṭa?'
+                    : isAr ? 'اكتب نصك هنا…' : 'Write your sentence here…'
+              }
+            />
+          </Field>
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              variant="primary"
+              loading={loading}
+              disabled={!ready || !input.trim()}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{loading ? (isAr ? 'جاري التوليد…' : 'Generating…') : (isAr ? 'توليد' : 'Generate')}</span>
+            </Button>
+          </div>
+        </form>
+      </Panel>
 
-      <form onSubmit={runGenerator} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-        <label className="block text-xs font-medium text-[var(--ink-secondary)]">
-          {tool === 'vocab'
-            ? isAr ? 'أدخل موضوع المفردات (مثال: الطعام، المطار، التكنولوجيا)' : 'Enter a topic (e.g. Ordering food, Airport travel, Weather)'
-            : tool === 'grammar'
-              ? isAr ? 'اطرح سؤالاً في القواعد' : 'Ask a grammar question'
-              : isAr ? 'اكتب جملة أو فقرة لمراجعتها وتصحيحها' : 'Paste a sentence or short paragraph for feedback'}
-        </label>
-        <textarea
-          rows={tool === 'writing' ? 4 : 2}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            tool === 'vocab'
-              ? isAr ? 'مثال: مفردات المطعم' : 'e.g. Food and cooking'
-              : tool === 'grammar'
-                ? isAr ? 'مثال: متى نستخدم present perfect؟' : 'e.g. When do Arabic nouns take tāʾ marbūṭa?'
-                : isAr ? 'اكتب نصك هنا…' : 'Write your sentence here…'
-          }
-          className="w-full px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] text-sm text-[var(--ink)] focus:border-[var(--sky)] focus:outline-none"
-        />
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[11px] text-[var(--ink-muted)]">
-            {isAr ? 'محتوى الذكاء الاصطناعي يحتاج مراجعة بشرية وليس بديلاً عن المنهج الموثق.' : 'AI outputs are validated with Zod, but always verify accuracy alongside verified lessons.'}
-          </span>
-          <button
-            type="submit"
-            disabled={!ready || loading || !input.trim()}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold hover:bg-[var(--accent-hover)] disabled:opacity-40 cursor-pointer shrink-0"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{loading ? (isAr ? 'جاري التوليد…' : 'Generating…') : (isAr ? 'توليد' : 'Generate')}</span>
-          </button>
-        </div>
-      </form>
+      {error && <Alert tone="bad">{error}</Alert>}
 
-      {error && (
-        <div className="rounded-lg bg-[var(--danger-soft)] p-4 text-xs text-[var(--danger)]">{error}</div>
-      )}
-
-      {/* Results */}
       {vocabResult && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[11px] text-[var(--warning)]">{isAr ? 'محتوى مولّد بالذكاء الاصطناعي' : 'AI-generated — verify accuracy'}</p>
-              <h2 className="font-display text-lg font-bold text-[var(--ink)]">{vocabResult.title}</h2>
-            </div>
-            {lastSavedId && (
-              <button
+        <Panel
+          title={vocabResult.title}
+          note={isAr ? 'محتوى مولّد بالذكاء الاصطناعي' : 'AI-generated — verify accuracy'}
+          actions={
+            lastSavedId ? (
+              <Button
                 type="button"
+                variant="ghost-danger"
+                size="sm"
                 onClick={async () => {
                   await flagAIItem(lastSavedId, 'Flagged by learner for review');
                   pushToast(isAr ? 'تم تسجيل الملاحظة محلياً.' : 'Issue flagged locally.', 'info');
                 }}
-                className="inline-flex items-center gap-1 text-xs text-[var(--ink-muted)] hover:text-[var(--danger)] cursor-pointer"
               >
                 <Flag className="w-3.5 h-3.5" />
                 <span>{isAr ? 'إبلاغ عن خطأ' : 'Flag issue'}</span>
-              </button>
-            )}
-          </div>
+              </Button>
+            ) : undefined
+          }
+        >
           <div className="grid sm:grid-cols-2 gap-3">
             {vocabResult.words.map((w, i) => (
-              <div key={i} className="rounded-lg border border-[var(--border)] bg-[var(--canvas)] p-3.5 space-y-1">
+              <Card key={i} className="p-3.5 space-y-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-semibold text-[var(--ink)]">{w.word}</span>
                   <span className="text-xs text-[var(--sky)]">{w.translation}</span>
                 </div>
                 {w.pronunciation && <p className="text-xs font-mono-data text-[var(--ink-muted)]">{w.pronunciation}</p>}
                 {w.exampleSentence && <p className="text-xs text-[var(--ink-secondary)] pt-1">{w.exampleSentence}</p>}
-                <button
+                <Button
                   type="button"
+                  variant="ghost-success"
+                  size="sm"
                   onClick={() =>
                     saveVocabularyWord({
                       id: `ai-w-${Date.now()}-${i}`,
@@ -252,69 +271,78 @@ export const AITutorPage: React.FC = () => {
                       source: 'ai',
                     })
                   }
-                  className="mt-1.5 text-[11px] font-medium text-[var(--sage)] hover:underline cursor-pointer"
+                  className="mt-1"
                 >
                   {isAr ? '+ حفظ للمراجعة' : '+ Save to deck'}
-                </button>
-              </div>
+                </Button>
+              </Card>
             ))}
           </div>
-        </div>
+        </Panel>
       )}
 
       {grammarResult && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-          <p className="text-[11px] text-[var(--warning)]">{isAr ? 'محتوى مولّد بالذكاء الاصطناعي — يُرجى التحقق' : 'AI-generated — verify accuracy'}</p>
-          <p className="text-sm text-[var(--ink)] leading-relaxed">{grammarResult.summary}</p>
-          <div className="rounded-lg bg-[var(--surface-warm)] p-3.5 font-mono-data text-sm text-[var(--ink)]">{grammarResult.rule}</div>
-          <div className="space-y-2">
-            {grammarResult.examples.map((ex, i) => (
-              <p key={i} className="text-sm text-[var(--ink-secondary)]">
-                <strong className="text-[var(--ink)]">{ex.target}</strong> — {ex.translation}
-              </p>
-            ))}
+        <Panel
+          title={isAr ? 'شرح القاعدة' : 'Grammar explanation'}
+          note={isAr ? 'محتوى مولّد بالذكاء الاصطناعي — يُرجى التحقق' : 'AI-generated — verify accuracy'}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--ink)] leading-relaxed">{grammarResult.summary}</p>
+            <div className="rounded-xl bg-[var(--surface-warm)] p-3.5 font-mono-data text-sm text-[var(--ink)]">{grammarResult.rule}</div>
+            <div className="space-y-2">
+              {grammarResult.examples.map((ex, i) => (
+                <p key={i} className="text-sm text-[var(--ink-secondary)]">
+                  <strong className="text-[var(--ink)]">{ex.target}</strong> — {ex.translation}
+                </p>
+              ))}
+            </div>
           </div>
-        </div>
+        </Panel>
       )}
 
       {writingResult && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
-          <p className="text-[11px] text-[var(--warning)]">{isAr ? 'مراجعة مولّدة بالذكاء الاصطناعي' : 'AI-generated feedback'}</p>
-          <div>
-            <p className="text-xs font-medium text-[var(--ink-muted)]">{isAr ? 'النسخة المصحّحة' : 'Corrected version'}</p>
-            <p className="mt-1 text-base font-semibold text-[var(--sage)]">{writingResult.correctedVersion}</p>
-          </div>
-          <p className="text-sm text-[var(--ink-secondary)]">{writingResult.overallComment}</p>
-          {writingResult.mistakes.length > 0 && (
-            <div className="space-y-2">
-              {writingResult.mistakes.map((m, i) => (
-                <div key={i} className="text-xs rounded-lg bg-[var(--canvas)] border border-[var(--border)] p-3">
-                  <span className="line-through text-[var(--danger)]">{m.original}</span> →{' '}
-                  <strong className="text-[var(--sage)]">{m.correction}</strong>
-                  <p className="mt-1 text-[var(--ink-secondary)]">{m.explanation}</p>
-                </div>
-              ))}
+        <Panel
+          title={isAr ? 'نتيجة المراجعة' : 'Writing feedback'}
+          note={isAr ? 'مراجعة مولّدة بالذكاء الاصطناعي' : 'AI-generated feedback'}
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="text-xs font-medium text-[var(--ink-muted)]">{isAr ? 'النسخة المصحّحة' : 'Corrected version'}</p>
+              <p className="mt-1 text-base font-semibold text-[var(--sage)]">{writingResult.correctedVersion}</p>
             </div>
-          )}
-        </div>
+            <p className="text-sm text-[var(--ink-secondary)]">{writingResult.overallComment}</p>
+            {writingResult.mistakes.length > 0 && (
+              <div className="space-y-2">
+                {writingResult.mistakes.map((m, i) => (
+                  <Card key={i} className="text-xs p-3">
+                    <span className="line-through text-[var(--danger)]">{m.original}</span> →{' '}
+                    <strong className="text-[var(--sage)]">{m.correction}</strong>
+                    <p className="mt-1 text-[var(--ink-secondary)]">{m.explanation}</p>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        </Panel>
       )}
 
       {aiContent.length > 0 && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <h3 className="text-sm font-semibold text-[var(--ink)] mb-2">
-            {isAr ? 'السجل المحلي المحفوظ' : 'Saved AI generations'}
-          </h3>
-          <div className="divide-y divide-[var(--border)] text-xs">
+        <Panel title={isAr ? 'السجل المحلي المحفوظ' : 'Saved AI generations'} flush>
+          <List>
             {aiContent.slice(0, 5).map((item) => (
-              <div key={item.id} className="py-2 flex items-center justify-between gap-2">
-                <span className="text-[var(--ink)] truncate">{item.title}</span>
-                <span className="text-[var(--ink-muted)] shrink-0">
-                  {item.kind}{item.flaggedIssue ? ' · Flagged' : ''}
-                </span>
-              </div>
+              <ListItem
+                key={item.id}
+                title={item.title}
+                end={
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone="mute">{item.kind}</Badge>
+                    {item.flaggedIssue && <Badge tone="warn">Flagged</Badge>}
+                  </div>
+                }
+              />
             ))}
-          </div>
-        </div>
+          </List>
+        </Panel>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Badge, Button, Card, Input, PageHead, Panel, Pill, Seg } from '@insiyab/react';
 import { CheckCircle2, RotateCcw, Send } from 'lucide-react';
 import { getConversationsForDirection } from '../data';
 import { useAppStore } from '../stores/useAppStore';
@@ -25,8 +26,9 @@ export const ConversationCenterPage: React.FC = () => {
   const targetLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'ar' : 'en';
   const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
 
+  const activeConversationId = useAppStore((s) => s.activeConversationId);
   const scenarios = getConversationsForDirection(direction);
-  const [activeId, setActiveId] = useState(scenarios[0]?.id ?? '');
+  const [activeId, setActiveId] = useState(activeConversationId || scenarios[0]?.id || '');
   const [mode, setMode] = useState<'guided' | 'free'>('guided');
   const [turnIdx, setTurnIdx] = useState(0);
   const [freeInput, setFreeInput] = useState('');
@@ -46,6 +48,25 @@ export const ConversationCenterPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (activeConversationId && scenarios.some((s) => s.id === activeConversationId) && activeConversationId !== activeId) {
+      const target = scenarios.find((s) => s.id === activeConversationId)!;
+      setActiveId(target.id);
+      setTurnIdx(0);
+      setFreeInput('');
+      setCompleted(false);
+      setMessages(
+        target.turns[0]
+          ? [{
+              id: target.turns[0].id,
+              sender: 'partner',
+              speakerName: target.turns[0].speakerName,
+              text: target.turns[0].text,
+              translation: target.turns[0].translation,
+            }]
+          : []
+      );
+      return;
+    }
     const first = scenarios[0];
     if (!first) return;
     if (!scenarios.some((s) => s.id === activeId)) {
@@ -65,7 +86,7 @@ export const ConversationCenterPage: React.FC = () => {
           : []
       );
     }
-  }, [direction, activeId, scenarios]);
+  }, [activeConversationId, direction, activeId, scenarios]);
 
   if (!scenario) return null;
 
@@ -116,33 +137,21 @@ export const ConversationCenterPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[var(--ink-muted)]">
-            {isAr ? 'مواقف يومية تفاعلية في الوضع الموجّه أو الحر' : 'Structured role-play scenarios in guided or free mode'}
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-            {isAr ? 'مركز المحادثات' : 'Conversations'}
-          </h1>
-        </div>
-
-        <div className="inline-flex p-1 rounded-lg bg-[var(--surface-subtle)]">
-          <button
-            type="button"
-            onClick={() => setMode('guided')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${mode === 'guided' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--ink-muted)]'}`}
-          >
-            {isAr ? 'الوضع الموجّه' : 'Guided mode'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('free')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${mode === 'free' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm' : 'text-[var(--ink-muted)]'}`}
-          >
-            {isAr ? 'الوضع الحر' : 'Free mode'}
-          </button>
-        </div>
-      </div>
+      <PageHead
+        eyebrow={isAr ? 'مواقف يومية تفاعلية في الوضع الموجّه أو الحر' : 'Structured role-play scenarios in guided or free mode'}
+        title={isAr ? 'مركز المحادثات' : 'Conversations'}
+        actions={
+          <Seg
+            label={isAr ? 'وضع المحادثة' : 'Conversation mode'}
+            value={mode}
+            onValueChange={(val) => setMode(val as 'guided' | 'free')}
+            options={[
+              { value: 'guided', label: isAr ? 'الوضع الموجّه' : 'Guided mode' },
+              { value: 'free', label: isAr ? 'الوضع الحر' : 'Free mode' },
+            ]}
+          />
+        }
+      />
 
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-4">
@@ -150,41 +159,45 @@ export const ConversationCenterPage: React.FC = () => {
             const active = sc.id === scenario.id;
             const done = conversationHistory[sc.id]?.completed;
             return (
-              <button
+              <Card
                 key={sc.id}
-                type="button"
+                as="button"
                 onClick={() => { setActiveId(sc.id); resetScenario(sc); }}
-                className={`w-full text-start p-4 rounded-xl border flex items-start gap-3 cursor-pointer ${
-                  active ? 'border-[var(--brand)] bg-[var(--surface)]' : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
+                className={`w-full text-start p-4 flex items-start gap-3 cursor-pointer ${
+                  active ? 'border-[var(--ins-primary)]' : ''
                 }`}
               >
                 <SceneIllustration scene={sc.illustrationKey} className="w-11 h-11 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-[11px] text-[var(--ink-muted)]">
-                    {sc.level} · {sc.topic} {done ? `· ${isAr ? 'مكتمل' : 'Done'}` : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                    <Badge tone={active ? 'brand' : 'mute'}>{sc.level}</Badge>
+                    <span className="text-[11px] text-[var(--ink-muted)]">{sc.topic}</span>
+                    {done && <Pill tone="ok">{isAr ? 'مكتمل' : 'Done'}</Pill>}
+                  </div>
                   <p className="text-sm font-semibold text-[var(--ink)] mt-0.5">{isAr ? sc.title.ar : sc.title.en}</p>
                 </div>
-              </button>
+              </Card>
             );
           })}
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2.5">
-            <p className="text-xs font-semibold text-[var(--ink)]">
-              {isAr ? 'مفردات مساعدة' : 'Useful phrases'}
-            </p>
-            {scenario.usefulVocab.map((v, i) => (
-              <div key={i} className="text-xs flex items-baseline justify-between gap-2">
-                <span className={targetLang === 'ar' ? 'font-arabic text-sm font-medium text-[var(--ink)]' : 'font-medium text-[var(--ink)]'}>
-                  {v.word}
-                </span>
-                <span className="text-[var(--ink-muted)]">{v.translation}</span>
-              </div>
-            ))}
-          </div>
+          <Panel title={isAr ? 'مفردات مساعدة' : 'Useful phrases'}>
+            <div className="space-y-2.5">
+              {scenario.usefulVocab.map((v, i) => (
+                <div key={i} className="text-xs flex items-baseline justify-between gap-2">
+                  <span className={targetLang === 'ar' ? 'font-arabic text-sm font-medium text-[var(--ink)]' : 'font-medium text-[var(--ink)]'}>
+                    {v.word}
+                  </span>
+                  <span className="text-[var(--ink-muted)]">{v.translation}</span>
+                </div>
+              ))}
+            </div>
+          </Panel>
         </div>
 
-        <div className="lg:col-span-8 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex flex-col overflow-hidden">
+        <Panel
+          className="lg:col-span-8 flex flex-col"
+          bare
+        >
           <div className="p-5 border-b border-[var(--border)] flex items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-lg font-bold text-[var(--ink)]">
@@ -194,14 +207,16 @@ export const ConversationCenterPage: React.FC = () => {
                 {isAr ? scenario.description.ar : scenario.description.en}
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               onClick={() => resetScenario(scenario)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer shrink-0"
+              className="shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{isAr ? 'إعادة' : 'Restart'}</span>
-            </button>
+            </Button>
           </div>
 
           <div className="flex-1 p-5 space-y-4 min-h-[260px]">
@@ -211,10 +226,10 @@ export const ConversationCenterPage: React.FC = () => {
                 className={`flex flex-col ${m.sender === 'learner' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[85%] rounded-xl px-4 py-3 ${
+                  className={`max-w-[85%] rounded-2xl px-4 py-3 ${
                     m.sender === 'learner'
-                      ? 'bg-[var(--brand)] text-[var(--brand-ink)]'
-                      : 'bg-[var(--surface-subtle)] text-[var(--ink)]'
+                      ? 'bg-[var(--ins-primary)] text-[var(--ins-on-primary)]'
+                      : 'bg-[var(--surface-subtle)] text-[var(--ink)] border border-[var(--border)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-3 mb-1">
@@ -236,20 +251,21 @@ export const ConversationCenterPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="p-5 border-t border-[var(--border)] bg-[var(--canvas)]">
+          <div className="p-5 border-t border-[var(--border)] bg-[var(--canvas)]/60 rounded-b-[var(--ins-r-xl)]">
             {completed ? (
-              <div className="flex items-center justify-between gap-4">
-                <p className="inline-flex items-center gap-2 text-sm font-medium text-[var(--sage)]">
-                  <CheckCircle2 className="w-4 h-4" />
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <Pill tone="ok">
+                  <CheckCircle2 className="w-3.5 h-3.5 inline me-1" />
                   {isAr ? 'أكملت المحادثة بنجاح (+30 نقطة)' : 'Role-play complete (+30 XP)'}
-                </p>
-                <button
+                </Pill>
+                <Button
                   type="button"
+                  variant="primary"
+                  size="sm"
                   onClick={() => resetScenario(scenario)}
-                  className="px-4 py-2 rounded-lg bg-[var(--brand)] text-[var(--brand-ink)] text-xs font-medium cursor-pointer"
                 >
                   {isAr ? 'إعادة التدريب' : 'Practice again'}
-                </button>
+                </Button>
               </div>
             ) : pendingLearnerTurn ? (
               mode === 'guided' && pendingLearnerTurn.suggestedReplies ? (
@@ -268,7 +284,7 @@ export const ConversationCenterPage: React.FC = () => {
                           isAr ? r.feedback.ar : r.feedback.en
                         )
                       }
-                      className="w-full text-start px-4 py-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--sky)] hover:bg-[var(--sky-soft)] transition-colors cursor-pointer"
+                      className="w-full text-start px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--sky)] hover:bg-[var(--sky-soft)] transition-colors cursor-pointer"
                     >
                       <p dir={targetLang === 'ar' ? 'rtl' : 'ltr'} className={`text-sm font-semibold text-[var(--ink)] ${targetLang === 'ar' ? 'font-arabic text-base' : ''}`}>
                         {r.text}
@@ -291,26 +307,23 @@ export const ConversationCenterPage: React.FC = () => {
                   }}
                   className="flex gap-2"
                 >
-                  <input
+                  <Input
                     type="text"
                     dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
                     value={freeInput}
                     onChange={(e) => setFreeInput(e.target.value)}
                     placeholder={isAr ? 'اكتب ردك بحرية…' : 'Type your own reply…'}
-                    className="flex-1 px-4 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--ink)]"
+                    className="flex-1"
                   />
-                  <button
-                    type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold cursor-pointer"
-                  >
+                  <Button type="submit" variant="primary">
                     <Send className="w-4 h-4" />
                     <span>{isAr ? 'إرسال' : 'Send'}</span>
-                  </button>
+                  </Button>
                 </form>
               )
             ) : null}
           </div>
-        </div>
+        </Panel>
       </div>
     </div>
   );

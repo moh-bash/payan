@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bookmark, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { getLessonById, getVocabById } from '../data';
+import { computeLessonScore } from '../lib/exercises/scoring';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 import { ExerciseCard } from '../components/exercises/ExerciseEngine';
@@ -18,12 +19,19 @@ export const LessonViewerPage: React.FC = () => {
   const isAr = uiLang === 'ar';
 
   const [stepIdx, setStepIdx] = useState(0);
-  const [correctCount, setCorrectCount] = useState(0);
-  const [answeredCount, setAnsweredCount] = useState(0);
+  const [exerciseResults, setExerciseResults] = useState<Record<string, boolean>>({});
   const [showTashkeel, setShowTashkeel] = useState(profile?.showDiacritics ?? true);
   const [showTranslation, setShowTranslation] = useState(true);
-  const [startedAt] = useState(() => Date.now());
+  const [startedAt, setStartedAt] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    setStepIdx(0);
+    setExerciseResults({});
+    setStartedAt(Date.now());
+    setFinished(false);
+    setShowTranslation(true);
+  }, [activeLessonId]);
 
   if (!lesson) {
     return (
@@ -48,16 +56,17 @@ export const LessonViewerPage: React.FC = () => {
   const currentExercise = !isSectionStep ? lesson.exercises[stepIdx - lesson.sections.length] : null;
   const progressPct = Math.round(((stepIdx + (finished ? 1 : 0)) / Math.max(1, totalSteps)) * 100);
 
+  const exerciseIds = lesson.exercises.map((e) => e.id);
+  const answeredCount = Object.keys(exerciseResults).length;
+  const correctCount = Object.values(exerciseResults).filter(Boolean).length;
+  const currentScore = computeLessonScore(exerciseIds, exerciseResults);
+
   const handleComplete = async () => {
-    const score =
-      lesson.exercises.length > 0
-        ? Math.round((correctCount / lesson.exercises.length) * 100)
-        : 100;
     const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
     await recordLessonCompletion(
       lesson.id,
       isAr ? lesson.title.ar : lesson.title.en,
-      score,
+      currentScore,
       lesson.xpReward,
       mins
     );
@@ -76,10 +85,7 @@ export const LessonViewerPage: React.FC = () => {
   const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
 
   if (finished) {
-    const score =
-      lesson.exercises.length > 0
-        ? Math.round((correctCount / lesson.exercises.length) * 100)
-        : 100;
+    const score = currentScore;
     return (
       <div className="max-w-2xl mx-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center space-y-5">
         <CheckCircle2 className="w-12 h-12 text-[var(--sage)] mx-auto" />
@@ -111,10 +117,6 @@ export const LessonViewerPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setFinished(false);
-                setStepIdx(0);
-                setCorrectCount(0);
-                setAnsweredCount(0);
                 navigate('lesson', { lessonId: lesson.nextLessonId });
               }}
               className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold hover:bg-[var(--accent-hover)] cursor-pointer"
@@ -391,8 +393,11 @@ export const LessonViewerPage: React.FC = () => {
           exercise={currentExercise}
           uiLang={uiLang}
           onAnswered={(ok) => {
-            setAnsweredCount((c) => c + 1);
-            if (ok) setCorrectCount((c) => c + 1);
+            setExerciseResults((prev) => {
+              // Record the first attempt per unique exercise so navigating back or retrying cannot inflate score
+              if (currentExercise.id in prev) return prev;
+              return { ...prev, [currentExercise.id]: ok };
+            });
           }}
         />
       )}

@@ -188,6 +188,7 @@ export interface ReadingPassage {
   titleTranslation: string;
   readingTimeMin: number;
   illustrationKey: string;
+  imageUrl?: string;
   paragraphs: {
     target: string;
     translation: string;

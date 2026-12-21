@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { InsiyabProvider } from '@insiyab/react';
 import { X } from 'lucide-react';
 import { AppShell } from './components/layout/AppShell';
 import { AITutorPage } from './pages/AITutorPage';
@@ -24,6 +25,7 @@ export default function App() {
   const route = useAppStore((s) => s.route);
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
+  const uiLang = useAppStore((s) => s.profile?.nativeLanguage ?? 'en');
 
   useEffect(() => {
     init();
@@ -93,14 +95,17 @@ export default function App() {
   }
 
   return (
-    <>
+    <InsiyabProvider
+      lang={uiLang}
+      brand={{ primary: '#0F6A73', accent: '#C85A38', persist: true }}
+    >
       {content}
       {toasts.length > 0 && (
         <div className="fixed bottom-20 lg:bottom-5 end-4 z-50 flex flex-col gap-2 max-w-sm" aria-live="polite">
           {toasts.map((t) => (
             <div
               key={t.id}
-              className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 shadow-md flex items-center justify-between gap-3 text-xs font-medium text-[var(--ink)]"
+              className="ins-glass px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-medium text-[var(--ink)]"
             >
               <span>{t.message}</span>
               <button
@@ -115,6 +120,6 @@ export default function App() {
           ))}
         </div>
       )}
-    </>
+    </InsiyabProvider>
   );
 }

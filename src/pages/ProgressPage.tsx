@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Award, CheckCircle2 } from 'lucide-react';
+import { Badge, Card, PageHead, Panel, Progress, Stat } from '@insiyab/react';
+import { Award, BookOpen, CheckCircle2, GraduationCap, MessageSquare, Sparkles } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ALL_LESSONS } from '../data';
 import { formatLocalDate } from '../lib/utilities/tokenize';
@@ -72,41 +73,40 @@ export const ProgressPage: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-8">
-      <div>
-        <p className="text-xs font-medium text-[var(--ink-muted)]">
-          {isAr ? 'بيانات حقيقية محفوظة محلياً على جهازك' : 'Real learning metrics stored locally on your device'}
-        </p>
-        <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--ink)]">
-          {isAr ? 'التقدم والإنجازات' : 'Progress & Analytics'}
-        </h1>
-      </div>
+    <div className="space-y-6">
+      <PageHead
+        eyebrow={isAr ? 'بيانات حقيقية محفوظة محلياً على جهازك' : 'Real learning metrics stored locally on your device'}
+        title={isAr ? 'التقدم والإنجازات' : 'Progress & Analytics'}
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p className="text-xs text-[var(--ink-muted)]">{isAr ? 'مجموع النقاط' : 'Total XP'}</p>
-          <p className="mt-1.5 font-mono-data text-2xl font-bold text-[var(--ink)]">{profile?.xp ?? 0}</p>
-        </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p className="text-xs text-[var(--ink-muted)]">{isAr ? 'الدروس المكتملة' : 'Lessons done'}</p>
-          <p className="mt-1.5 font-mono-data text-2xl font-bold text-[var(--ink)]">
-            {completedLessons} <span className="text-sm font-normal text-[var(--ink-muted)]">/ {ALL_LESSONS.length}</span>
-          </p>
-        </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p className="text-xs text-[var(--ink-muted)]">{isAr ? 'كلمات متقنة' : 'Mastered words'}</p>
-          <p className="mt-1.5 font-mono-data text-2xl font-bold text-[var(--sage)]">{masteredWords}</p>
-        </div>
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p className="text-xs text-[var(--ink-muted)]">{isAr ? 'نصوص ومحادثات' : 'Readings & chats'}</p>
-          <p className="mt-1.5 font-mono-data text-2xl font-bold text-[var(--sky)]">{readingsDone + convosDone}</p>
-        </div>
+        <Stat
+          label={isAr ? 'مجموع النقاط' : 'Total XP'}
+          value={profile?.xp ?? 0}
+          icon={<Sparkles className="w-4 h-4" />}
+          tone={(profile?.xp ?? 0) > 0 ? 'warn' : 'zero'}
+        />
+        <Stat
+          label={isAr ? 'الدروس المكتملة' : 'Lessons done'}
+          value={`${completedLessons} / ${ALL_LESSONS.length}`}
+          icon={<GraduationCap className="w-4 h-4" />}
+          tone={completedLessons > 0 ? 'info' : 'mute'}
+        />
+        <Stat
+          label={isAr ? 'كلمات متقنة' : 'Mastered words'}
+          value={masteredWords}
+          icon={<BookOpen className="w-4 h-4" />}
+          tone={masteredWords > 0 ? 'ok' : 'zero'}
+        />
+        <Stat
+          label={isAr ? 'نصوص ومحادثات' : 'Readings & chats'}
+          value={readingsDone + convosDone}
+          icon={<MessageSquare className="w-4 h-4" />}
+          tone={readingsDone + convosDone > 0 ? 'info' : 'zero'}
+        />
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-        <h2 className="font-display text-base font-semibold text-[var(--ink)] mb-4">
-          {isAr ? 'النقاط المكتسبة خلال آخر 7 أيام' : 'XP earned over the last 7 days'}
-        </h2>
+      <Panel title={isAr ? 'النقاط المكتسبة خلال آخر 7 أيام' : 'XP earned over the last 7 days'}>
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={weeklyData}>
@@ -117,29 +117,26 @@ export const ProgressPage: React.FC = () => {
                 contentStyle={{
                   backgroundColor: 'var(--surface)',
                   borderColor: 'var(--border)',
-                  borderRadius: '8px',
+                  borderRadius: '10px',
                   fontSize: '12px',
                 }}
               />
-              <Bar dataKey="xp" fill="var(--sage)" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="xp" fill="var(--sage)" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-        <h2 className="font-display text-base font-semibold text-[var(--ink)] mb-4">
-          {isAr ? 'الإنجازات' : 'Achievements'}
-        </h2>
+      <Panel title={isAr ? 'الإنجازات' : 'Achievements'}>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {achievements.map((a) => {
             const unlocked = a.progress >= a.target;
+            const pct = Math.min(100, Math.round((a.progress / a.target) * 100));
             return (
-              <div
+              <Card
                 key={a.id}
-                className={`rounded-xl border p-4 ${
-                  unlocked ? 'border-[var(--sage)] bg-[var(--sage-soft)]/50' : 'border-[var(--border)] bg-[var(--canvas)]'
-                }`}
+                hoverable
+                className={`p-4 space-y-2.5 ${unlocked ? 'border-[var(--sage)]' : ''}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   {unlocked ? (
@@ -147,17 +144,20 @@ export const ProgressPage: React.FC = () => {
                   ) : (
                     <Award className="w-5 h-5 text-[var(--ink-muted)]" />
                   )}
-                  <span className="font-mono-data text-xs text-[var(--ink-muted)]">
+                  <Badge tone={unlocked ? 'ok' : 'mute'}>
                     {Math.min(a.progress, a.target)} / {a.target}
-                  </span>
+                  </Badge>
                 </div>
-                <h3 className="mt-3 text-sm font-semibold text-[var(--ink)]">{a.title}</h3>
-                <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{a.desc}</p>
-              </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--ink)]">{a.title}</h3>
+                  <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{a.desc}</p>
+                </div>
+                <Progress value={pct} size="sm" tone={unlocked ? 'ok' : undefined} />
+              </Card>
             );
           })}
         </div>
-      </div>
+      </Panel>
     </div>
   );
 };
