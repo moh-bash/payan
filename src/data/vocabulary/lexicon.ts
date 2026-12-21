@@ -1,4 +1,5 @@
 import type { VocabItem } from '../../types';
+import { BOOK1_QUICK_LEXICON, BOOK1_VOCAB } from './book1Vocab';
 
 export const CURRICULUM_VOCAB: VocabItem[] = [
   // ==================== ARABIC (en-to-ar) ====================
@@ -718,6 +719,7 @@ export const CURRICULUM_VOCAB: VocabItem[] = [
     topic: 'School',
     source: 'curriculum',
   },
+  ...BOOK1_VOCAB,
 ];
 
 // High-frequency inline glossary for instant offline click-to-translate
@@ -864,4 +866,5 @@ export const QUICK_LEXICON: Record<
   library: { translation: 'مَكْتَبَةٌ', pronunciation: 'لايبراري', pos: 'noun', ipa: '/ˈlaɪbrəri/' },
   window: { translation: 'نَافِذَةٌ', pronunciation: 'ويندو', pos: 'noun', ipa: '/ˈwɪndoʊ/' },
   friends: { translation: 'أَصْدِقَاءُ', pronunciation: 'فريندز', pos: 'noun', ipa: '/frendz/' },
+  ...BOOK1_QUICK_LEXICON,
 };

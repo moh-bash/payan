@@ -1,4 +1,5 @@
 import type { ConversationScenario, ListeningTrack } from '../../types';
+import { BOOK1_CONVERSATION_SCENARIOS, BOOK1_LISTENING_TRACKS } from './book1Scenarios';
 
 export const LISTENING_TRACKS: ListeningTrack[] = [
   {
@@ -93,6 +94,7 @@ export const LISTENING_TRACKS: ListeningTrack[] = [
       },
     ],
   },
+  ...BOOK1_LISTENING_TRACKS,
 ];
 
 export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
@@ -268,4 +270,5 @@ export const CONVERSATION_SCENARIOS: ConversationScenario[] = [
       },
     ],
   },
+  ...BOOK1_CONVERSATION_SCENARIOS,
 ];

@@ -1,5 +1,7 @@
 import type { CurriculumUnit, Lesson } from '../../../types';
 import { ARABIC_ALPHABET } from './alphabet';
+import { BOOK1_LESSONS_1_TO_8, BOOK1_UNITS_1_TO_8 } from './book1Units1to8';
+import { BOOK1_LESSONS_9_TO_16, BOOK1_UNITS_9_TO_16 } from './book1Units9to16';
 
 export const ARABIC_UNITS: CurriculumUnit[] = [
   {
@@ -58,6 +60,8 @@ export const ARABIC_UNITS: CurriculumUnit[] = [
     illustrationKey: 'cafe',
     lessonIds: ['ar-l5'],
   },
+  ...BOOK1_UNITS_1_TO_8,
+  ...BOOK1_UNITS_9_TO_16,
 ];
 
 export const ARABIC_LESSONS: Lesson[] = [
@@ -560,5 +564,8 @@ export const ARABIC_LESSONS: Lesson[] = [
       en: 'You can now order politely at a café and switch present-tense verbs between "I" and "he".',
       ar: 'تستطيع الآن الطلب في المقهى وتصريف الفعل المضارع للمتكلم والغائب.',
     },
+    nextLessonId: 'bk1-l1',
   },
+  ...BOOK1_LESSONS_1_TO_8,
+  ...BOOK1_LESSONS_9_TO_16,
 ];

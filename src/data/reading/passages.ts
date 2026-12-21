@@ -1,4 +1,5 @@
 import type { ReadingPassage } from '../../types';
+import { BOOK1_READING_PASSAGES } from './book1Passages';
 
 export const READING_PASSAGES: ReadingPassage[] = [
   // ==================== ARABIC (en-to-ar) ====================
@@ -496,4 +497,5 @@ export const READING_PASSAGES: ReadingPassage[] = [
     ],
     keyVocabIds: ['en-v-16', 'en-v-13', 'en-v-11', 'en-v-12'],
   },
+  ...BOOK1_READING_PASSAGES,
 ];

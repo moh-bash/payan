@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Glass } from '@insiyab/react';
-import { ArrowRight, BookOpen, Compass, HardDrive, Headphones, MessageSquare, Moon, Sun } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, HardDrive, Headphones, MessageSquare } from 'lucide-react';
 import { ALL_LESSONS, CURRICULUM_VOCAB, READING_PASSAGES } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { EditorialImage } from '../components/illustrations/EditorialImage';
@@ -13,7 +13,6 @@ const LIBRARY_IMG = '/src/assets/images/reading_library_books_1797803191604.jpg'
 export const LandingPage: React.FC = () => {
   const navigate = useAppStore((s) => s.navigate);
   const profile = useAppStore((s) => s.profile);
-  const toggleTheme = useAppStore((s) => s.toggleTheme);
   const switchDirection = useAppStore((s) => s.switchDirection);
 
   const [previewDir, setPreviewDir] = useState<LearningDirection>('en-to-ar');
@@ -133,15 +132,6 @@ export const LandingPage: React.FC = () => {
               <span>Offline IndexedDB</span>
               <span aria-hidden="true">·</span>
               <span>Server-side AI tutor</span>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="ms-auto inline-flex items-center gap-1.5 text-[var(--ink-secondary)] hover:text-[var(--ink)] transition-colors cursor-pointer whitespace-nowrap"
-                aria-label="Toggle light and dark theme"
-              >
-                {profile?.theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                <span>{profile?.theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-              </button>
             </div>
           </div>
 

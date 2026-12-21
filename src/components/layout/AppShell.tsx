@@ -18,12 +18,10 @@ import {
   Languages,
   Menu,
   MessageSquare,
-  Moon,
   RotateCw,
   Search,
   Settings,
   Sparkles,
-  Sun,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -44,7 +42,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const navigate = useAppStore((s) => s.navigate);
   const profile = useAppStore((s) => s.profile);
   const vocabulary = useAppStore((s) => s.vocabulary);
-  const toggleTheme = useAppStore((s) => s.toggleTheme);
   const switchDirection = useAppStore((s) => s.switchDirection);
   const isOnline = useOnlineStatus();
 
@@ -220,20 +217,10 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             as="button"
             onClick={() => navigate('search')}
             aria-label={copy.nav.search}
-            className="cursor-pointer gap-2 px-3 text-xs font-medium"
+            className="cursor-pointer gap-2 px-3 text-xs font-medium min-h-[38px]"
           >
-            <Search className="w-3.5 h-3.5" />
+            <Search className="w-4 h-4" />
             <span className="hidden sm:inline">{copy.nav.search}</span>
-          </Island>
-
-          <Island
-            as="button"
-            variant="icon"
-            onClick={toggleTheme}
-            aria-label={isAr ? 'تبديل المظهر الفاتح والداكن' : 'Toggle light and dark theme'}
-            className="cursor-pointer"
-          >
-            {profile?.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </Island>
         </>
       }
@@ -252,8 +239,8 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         {children}
       </Shell>
 
-      {/* Insiyab Frosted Glass Mobile Bottom Navigation */}
-      <nav className="ins-bottomnav lg:hidden" aria-label="Mobile navigation">
+      {/* Flat iPhone-style Docked Mobile Bottom Tab Bar */}
+      <nav className="bayan-mobile-tabbar lg:hidden" aria-label="Mobile navigation">
         {mobileNav.map((item) => {
           const Icon = item.icon;
           const active = route === item.id || (item.id === 'path' && route === 'lesson');
@@ -266,15 +253,15 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 setMobileMenuOpen(false);
                 navigate(item.id);
               }}
-              className="ins-bottomnav-item cursor-pointer"
+              className={`bayan-mobile-tab cursor-pointer ${active ? 'is-active' : ''}`}
             >
-              <span className="ins-bottomnav-ico">
-                <Icon className="w-4 h-4" />
+              <span className="bayan-mobile-tab-ico">
+                <Icon className="w-[22px] h-[22px]" />
                 {item.id === 'review' && dueCount > 0 && (
-                  <span className="ins-bottomnav-badge">{dueCount > 9 ? '9+' : dueCount}</span>
+                  <span className="bayan-mobile-tab-badge">{dueCount > 9 ? '9+' : dueCount}</span>
                 )}
               </span>
-              <span className="ins-bottomnav-label">{item.label}</span>
+              <span className="bayan-mobile-tab-label">{item.label}</span>
             </button>
           );
         })}
@@ -283,12 +270,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           aria-expanded={mobileMenuOpen}
           aria-current={mobileMenuOpen ? 'page' : undefined}
           onClick={() => setMobileMenuOpen((v) => !v)}
-          className="ins-bottomnav-item cursor-pointer"
+          className={`bayan-mobile-tab cursor-pointer ${mobileMenuOpen ? 'is-active' : ''}`}
         >
-          <span className="ins-bottomnav-ico">
-            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          <span className="bayan-mobile-tab-ico">
+            {mobileMenuOpen ? <X className="w-[22px] h-[22px]" /> : <Menu className="w-[22px] h-[22px]" />}
           </span>
-          <span className="ins-bottomnav-label">{isAr ? 'المزيد' : 'More'}</span>
+          <span className="bayan-mobile-tab-label">{isAr ? 'المزيد' : 'More'}</span>
         </button>
       </nav>
 
@@ -301,8 +288,9 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
             onClick={() => setMobileMenuOpen(false)}
             className="absolute inset-0 bg-black/40 backdrop-blur-[2px] cursor-pointer"
           />
-          <div className="relative z-10 ins-glass rounded-b-none px-4 pt-4 pb-20 max-h-[82vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="relative z-10 rounded-t-3xl bg-[var(--surface-solid)] border-t border-[var(--border)] px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] max-h-[82vh] overflow-y-auto space-y-4">
+            <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto" aria-hidden="true" />
+            <div className="flex items-center justify-between pt-1">
               <span className="font-semibold text-sm text-[var(--ink)]">
                 {isAr ? 'جميع الأقسام' : 'All sections'}
               </span>

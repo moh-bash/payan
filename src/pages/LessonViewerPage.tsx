@@ -6,6 +6,7 @@ import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 import { ExerciseCard } from '../components/exercises/ExerciseEngine';
 import { InteractiveText } from '../components/vocabulary/InteractiveText';
+import { SceneIllustration } from '../components/illustrations/Illustrations';
 
 export const LessonViewerPage: React.FC = () => {
   const activeLessonId = useAppStore((s) => s.activeLessonId);
@@ -169,8 +170,9 @@ export const LessonViewerPage: React.FC = () => {
       </div>
 
       {/* Step Metadata */}
-      <div>
-        <p className="text-xs text-[var(--ink-muted)]">
+      <div className="flex items-center gap-3">
+        <SceneIllustration scene={lesson.illustrationKey} className="w-10 h-10 shrink-0" />
+        <p className="text-xs sm:text-sm font-medium text-[var(--ink-secondary)]">
           {isAr ? lesson.title.ar : lesson.title.en} · {lesson.level}
           {answeredCount > 0 ? ` · ${correctCount}/${answeredCount}` : ''}
         </p>

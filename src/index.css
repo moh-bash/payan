@@ -156,20 +156,111 @@
   text-decoration-thickness: 1.5px;
 }
 
-/* Ensure Insiyab shell content clears fixed mobile bottom nav cleanly */
-@media (max-width: 900px) {
+/* Flat iPhone-style docked bottom tab bar */
+.bayan-mobile-tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-inline: 4px;
+  border-top: 0.5px solid rgba(15, 35, 46, 0.14);
+  border-radius: 0;
+  box-shadow: none;
+  background: rgba(248, 250, 251, 0.88);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+.dark .bayan-mobile-tabbar,
+:root[data-ins-theme="dark"] .bayan-mobile-tabbar {
+  background: rgba(14, 24, 30, 0.88);
+  border-top-color: rgba(255, 255, 255, 0.12);
+}
+
+.bayan-mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  padding: 5px 2px 3px;
+  color: var(--ink-muted);
+  background: transparent;
+  border: 0;
+  transition: color 140ms ease, transform 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bayan-mobile-tab:active {
+  transform: scale(0.94);
+}
+
+.bayan-mobile-tab.is-active {
+  color: var(--brand);
+}
+
+.bayan-mobile-tab-ico {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.bayan-mobile-tab-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bayan-mobile-tab.is-active .bayan-mobile-tab-label {
+  font-weight: 600;
+}
+
+.bayan-mobile-tab-badge {
+  position: absolute;
+  top: -3px;
+  inset-inline-end: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile app-like layout spacing */
+@media (max-width: 1023px) {
   .ins-shell-content {
-    padding-bottom: 5.5rem !important;
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
-/* Let Insiyab ambient ground shine cleanly behind transparent app roots */
+/* Calm ambient ground harmonized across light and dark modes */
 body {
-  background-color: #eef3f5;
+  background-color: #f1f5f6;
+  overscroll-behavior-y: none;
 }
 
+.dark body,
 :root[data-ins-theme="dark"] body {
-  background-color: #0b1318;
+  background-color: #0b141a;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,7 +13,7 @@ import {
   Select,
   Switch,
 } from '@insiyab/react';
-import { AlertTriangle, CheckCircle2, Download, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Moon, Sun, Trash2, Upload, X } from 'lucide-react';
 import { callAIProvider } from '../lib/ai/adapters';
 import { listVoicesForLang } from '../lib/audio/tts';
 import {
@@ -255,6 +255,56 @@ export const SettingsPage: React.FC = () => {
             >
               {isAr ? 'حفظ' : 'Save profile'}
             </Button>
+          </div>
+        </div>
+      </Panel>
+
+      {/* Appearance: Light / Dark Mode Switch */}
+      <Panel title={isAr ? 'المظهر' : 'Appearance'}>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-[var(--ink)]">
+              {isAr ? 'وضع العرض' : 'Color theme'}
+            </p>
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+              {isAr
+                ? 'اختر بين المظهر الفاتح والمظهر الداكن المريح للعين.'
+                : 'Switch between light mode and dark mode anytime.'}
+            </p>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={isAr ? 'اختيار المظهر' : 'Choose color theme'}
+            className="inline-flex items-center p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border)] shrink-0"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={(profile?.theme ?? 'light') === 'light'}
+              onClick={() => createOrUpdateProfile({ theme: 'light' })}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap min-h-[38px] ${
+                (profile?.theme ?? 'light') === 'light'
+                  ? 'bg-[var(--surface-solid)] text-[var(--ink)] shadow-sm'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Sun className="w-3.5 h-3.5" />
+              <span>{isAr ? 'فاتح' : 'Light'}</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={profile?.theme === 'dark'}
+              onClick={() => createOrUpdateProfile({ theme: 'dark' })}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap min-h-[38px] ${
+                profile?.theme === 'dark'
+                  ? 'bg-[var(--surface-solid)] text-[var(--ink)] shadow-sm'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>{isAr ? 'داكن' : 'Dark'}</span>
+            </button>
           </div>
         </div>
       </Panel>
