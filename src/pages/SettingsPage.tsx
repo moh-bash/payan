@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Badge,
@@ -13,7 +13,8 @@ import {
   Select,
   Switch,
 } from '@insiyab/react';
-import { AlertTriangle, CheckCircle2, Download, Moon, Sun, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Archive, CheckCircle2, Download, Moon, Sun, Trash2, Upload, X } from 'lucide-react';
+import { INTERFACE_LANGUAGES, UI_COPY } from '../config/i18n';
 import { callAIProvider } from '../lib/ai/adapters';
 import { listVoicesForLang } from '../lib/audio/tts';
 import {
@@ -26,20 +27,25 @@ import {
 } from '../lib/database/backup';
 import { clearAllLocalData, estimateStorageUsage, exportAllDataAsJson } from '../lib/database/db';
 import { getSavedAIApiKey, saveAIApiKey, useAppStore } from '../stores/useAppStore';
+import type { UILanguage } from '../types';
+
+const INTERFACE_ORDER: UILanguage[] = ['en', 'fr', 'es', 'ar'];
 
 export const SettingsPage: React.FC = () => {
   const profile = useAppStore((s) => s.profile);
+  const legacyArchive = useAppStore((s) => s.legacyArchive);
   const aiConfig = useAppStore((s) => s.aiConfig);
   const translationConfig = useAppStore((s) => s.translationConfig);
   const createOrUpdateProfile = useAppStore((s) => s.createOrUpdateProfile);
+  const setInterfaceLanguage = useAppStore((s) => s.setInterfaceLanguage);
   const saveAIConfig = useAppStore((s) => s.saveAIConfig);
   const saveTranslationConfig = useAppStore((s) => s.saveTranslationConfig);
-  const switchDirection = useAppStore((s) => s.switchDirection);
   const pushToast = useAppStore((s) => s.pushToast);
   const reloadFromDb = useAppStore((s) => s.reloadFromDb);
 
-  const uiLang = profile?.nativeLanguage ?? 'en';
+  const uiLang: UILanguage = profile?.nativeLanguage ?? 'en';
   const isAr = uiLang === 'ar';
+  const copy = UI_COPY[uiLang];
 
   const [name, setName] = useState(profile?.name ?? '');
   const [dailyGoal, setDailyGoal] = useState(profile?.dailyGoalMinutes ?? 15);
@@ -50,7 +56,6 @@ export const SettingsPage: React.FC = () => {
   const [storageInfo, setStorageInfo] = useState<{ usedBytes: number; quotaBytes: number } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [voicesAr, setVoicesAr] = useState<{ name: string; lang: string }[]>([]);
-  const [voicesEn, setVoicesEn] = useState<{ name: string; lang: string }[]>([]);
   const [pendingRawJson, setPendingRawJson] = useState<string | null>(null);
   const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
   const [backupError, setBackupError] = useState<{ message: string; details: string[] } | null>(null);
@@ -64,13 +69,20 @@ export const SettingsPage: React.FC = () => {
     estimateStorageUsage().then(setStorageInfo);
     const loadVoices = () => {
       setVoicesAr(listVoicesForLang('ar'));
-      setVoicesEn(listVoicesForLang('en'));
     };
     loadVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = loadVoices;
     }
   }, []);
+
+  const archiveSummary = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of legacyArchive) {
+      counts[item.kind] = (counts[item.kind] ?? 0) + 1;
+    }
+    return counts;
+  }, [legacyArchive]);
 
   const handleExport = async () => {
     try {
@@ -82,10 +94,21 @@ export const SettingsPage: React.FC = () => {
       a.download = `bayan-progress-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      pushToast(isAr ? 'تم تصدير جميع بياناتك بنجاح.' : 'Exported all 9 local tables as JSON.', 'success');
+      pushToast(isAr ? 'تم تصدير جميع الجداول المحلية العشرة بنجاح.' : 'Exported all 10 local tables as JSON.', 'success');
     } catch {
       pushToast(isAr ? 'تعذر تصدير البيانات المحلية.' : 'Could not export local data.', 'error');
     }
+  };
+
+  const handleExportLegacyArchive = () => {
+    const blob = new Blob([JSON.stringify(legacyArchive, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bayan-legacy-english-archive-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast(isAr ? 'تم تصدير الأرشيف القديم بنجاح.' : 'Exported archived legacy records.', 'success');
   };
 
   const resetImportState = () => {
@@ -150,15 +173,16 @@ export const SettingsPage: React.FC = () => {
   };
 
   const tableLabels: Record<BackupTableKey, string> = {
-    profile: isAr ? 'الملف الشخصي' : 'Profile',
-    lessonProgress: isAr ? 'تقدم الدروس' : 'Lesson progress',
-    vocabulary: isAr ? 'المفردات' : 'Vocabulary',
-    activityLogs: isAr ? 'سجل النشاط' : 'Activity logs',
-    bookmarks: isAr ? 'المحفوظات' : 'Bookmarks',
-    readingHistory: isAr ? 'سجل القراءة' : 'Reading history',
-    listeningHistory: isAr ? 'سجل الاستماع' : 'Listening history',
-    conversationHistory: isAr ? 'سجل المحادثات' : 'Conversations',
-    aiContent: isAr ? 'محتوى الذكاء الاصطناعي' : 'AI content',
+    profile: isAr ? 'الملف الشخصي' : uiLang === 'fr' ? 'Profil' : uiLang === 'es' ? 'Perfil' : 'Profile',
+    lessonProgress: isAr ? 'تقدم الدروس' : uiLang === 'fr' ? 'Leçons' : uiLang === 'es' ? 'Lecciones' : 'Lesson progress',
+    vocabulary: isAr ? 'المفردات' : uiLang === 'fr' ? 'Vocabulaire' : uiLang === 'es' ? 'Vocabulario' : 'Vocabulary',
+    activityLogs: isAr ? 'سجل النشاط' : uiLang === 'fr' ? 'Activité' : uiLang === 'es' ? 'Actividad' : 'Activity logs',
+    bookmarks: isAr ? 'المحفوظات' : uiLang === 'fr' ? 'Favoris' : uiLang === 'es' ? 'Marcadores' : 'Bookmarks',
+    readingHistory: isAr ? 'سجل القراءة' : uiLang === 'fr' ? 'Lecture' : uiLang === 'es' ? 'Lectura' : 'Reading history',
+    listeningHistory: isAr ? 'سجل الاستماع' : uiLang === 'fr' ? 'Écoute' : uiLang === 'es' ? 'Escucha' : 'Listening history',
+    conversationHistory: isAr ? 'سجل المحادثات' : uiLang === 'fr' ? 'Conversations' : uiLang === 'es' ? 'Conversaciones' : 'Conversations',
+    aiContent: isAr ? 'محتوى الذكاء الاصطناعي' : uiLang === 'fr' ? 'Contenu IA' : uiLang === 'es' ? 'Contenido IA' : 'AI content',
+    legacyArchive: isAr ? 'الأرشيف القديم' : uiLang === 'fr' ? 'Archive héritée' : uiLang === 'es' ? 'Archivo legado' : 'Legacy archive',
   };
 
   const handleSaveAI = () => {
@@ -194,26 +218,26 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <PageHead
-        title={isAr ? 'الإعدادات وإدارة البيانات' : 'Settings & Data'}
+        title={isAr ? 'الإعدادات وإدارة البيانات' : uiLang === 'fr' ? 'Paramètres et données' : uiLang === 'es' ? 'Ajustes y datos' : 'Settings & Data'}
         sub={
           isAr
-            ? 'تحكم في ملفك المحلي، الأصوات، الترجمة، الذكاء الاصطناعي الاختياري، والنسخ الاحتياطي.'
-            : 'Manage your local profile, voices, optional AI provider, and offline backups.'
+            ? 'تحكم في ملفك المحلي، لغة الواجهة، الصوت العربي، الذكاء الاصطناعي الاختياري، والنسخ الاحتياطي.'
+            : 'Manage your local profile, interface language, Arabic voice, optional AI provider, and offline backups.'
         }
       />
 
-      {/* Learner Profile & Direction */}
-      <Panel title={isAr ? 'ملف المتعلم ومسار التعلم' : 'Profile & learning path'}>
+      {/* Learner Profile & Interface Language */}
+      <Panel title={isAr ? 'ملف المتعلم ولغة الواجهة' : uiLang === 'fr' ? 'Profil et langue de l’interface' : uiLang === 'es' ? 'Perfil e idioma de interfaz' : 'Profile & interface language'}>
         <div className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
-            <Field label={isAr ? 'الاسم' : 'Display name'}>
+            <Field label={isAr ? 'الاسم' : uiLang === 'fr' ? 'Nom affiché' : uiLang === 'es' ? 'Nombre' : 'Display name'}>
               <Input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
-            <Field label={isAr ? 'الهدف اليومي (دقائق)' : 'Daily goal (minutes)'}>
+            <Field label={isAr ? 'الهدف اليومي (دقائق)' : uiLang === 'fr' ? 'Objectif quotidien (min)' : uiLang === 'es' ? 'Meta diaria (min)' : 'Daily goal (minutes)'}>
               <Input
                 type="number"
                 min={5}
@@ -225,46 +249,59 @@ export const SettingsPage: React.FC = () => {
             </Field>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <div className="flex flex-wrap gap-2">
+          <div className="pt-2 space-y-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+              {copy.common.interfaceLanguage} <span className="text-[var(--ink-muted)]">· {copy.targetLabel}</span>
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {INTERFACE_ORDER.map((code) => {
+                  const meta = INTERFACE_LANGUAGES[code];
+                  return (
+                    <Button
+                      key={code}
+                      type="button"
+                      variant={uiLang === code ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => setInterfaceLanguage(code)}
+                    >
+                      {meta.nativeName}
+                    </Button>
+                  );
+                })}
+              </div>
               <Button
                 type="button"
-                variant={profile?.learningDirection === 'en-to-ar' ? 'primary' : 'secondary'}
+                variant="primary"
                 size="sm"
-                onClick={() => switchDirection('en-to-ar')}
+                onClick={() => {
+                  createOrUpdateProfile({
+                    name: name.trim() || (isAr ? 'متعلم' : 'Learner'),
+                    dailyGoalMinutes: Math.max(5, Math.min(120, dailyGoal)),
+                  });
+                  pushToast(isAr ? 'تم حفظ الإعدادات.' : 'Profile saved.', 'success');
+                }}
               >
-                Learn Arabic (EN UI)
-              </Button>
-              <Button
-                type="button"
-                variant={profile?.learningDirection === 'ar-to-en' ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() => switchDirection('ar-to-en')}
-              >
-                تعلّم الإنجليزية (AR UI)
+                {copy.common.save}
               </Button>
             </div>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                createOrUpdateProfile({ name: name.trim() || 'Learner', dailyGoalMinutes: Math.max(5, Math.min(120, dailyGoal)) });
-                pushToast(isAr ? 'تم حفظ الإعدادات.' : 'Profile saved.', 'success');
-              }}
-            >
-              {isAr ? 'حفظ' : 'Save profile'}
-            </Button>
+            {(uiLang === 'fr' || uiLang === 'es') && (
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                {uiLang === 'fr'
+                  ? 'La navigation et les commandes sont en français ; certaines gloses détaillées du programme s’affichent encore en anglais.'
+                  : 'La navegación y los controles están en español; algunas glosas detalladas del currículo siguen mostrándose en inglés.'}
+              </p>
+            )}
           </div>
         </div>
       </Panel>
 
       {/* Appearance: Light / Dark Mode Switch */}
-      <Panel title={isAr ? 'المظهر' : 'Appearance'}>
+      <Panel title={isAr ? 'المظهر' : uiLang === 'fr' ? 'Apparence' : uiLang === 'es' ? 'Apariencia' : 'Appearance'}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium text-[var(--ink)]">
-              {isAr ? 'وضع العرض' : 'Color theme'}
+              {isAr ? 'وضع العرض' : uiLang === 'fr' ? 'Thème de couleur' : uiLang === 'es' ? 'Tema de color' : 'Color theme'}
             </p>
             <p className="text-xs text-[var(--ink-muted)] mt-0.5">
               {isAr
@@ -289,7 +326,7 @@ export const SettingsPage: React.FC = () => {
               }`}
             >
               <Sun className="w-3.5 h-3.5" />
-              <span>{isAr ? 'فاتح' : 'Light'}</span>
+              <span>{isAr ? 'فاتح' : uiLang === 'fr' ? 'Clair' : uiLang === 'es' ? 'Claro' : 'Light'}</span>
             </button>
             <button
               type="button"
@@ -303,14 +340,14 @@ export const SettingsPage: React.FC = () => {
               }`}
             >
               <Moon className="w-3.5 h-3.5" />
-              <span>{isAr ? 'داكن' : 'Dark'}</span>
+              <span>{isAr ? 'داكن' : uiLang === 'fr' ? 'Sombre' : uiLang === 'es' ? 'Oscuro' : 'Dark'}</span>
             </button>
           </div>
         </div>
       </Panel>
 
       {/* Audio & Translation Providers */}
-      <Panel title={isAr ? 'النطق الصوتي ومزود الترجمة' : 'Audio & translation providers'}>
+      <Panel title={isAr ? 'النطق الصوتي العربي ومزود الترجمة' : 'Arabic audio & translation providers'}>
         <div className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <Field label={isAr ? 'الصوت العربي (المتصفح)' : 'Arabic TTS voice'}>
@@ -318,22 +355,10 @@ export const SettingsPage: React.FC = () => {
                 value={profile?.preferredTtsVoiceAr ?? ''}
                 onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceAr: e.target.value || undefined })}
               >
-                <option value="">Default system voice</option>
+                <option value="">Default system Arabic voice</option>
                 {voicesAr.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
               </Select>
             </Field>
-            <Field label={isAr ? 'الصوت الإنجليزي (المتصفح)' : 'English TTS voice'}>
-              <Select
-                value={profile?.preferredTtsVoiceEn ?? ''}
-                onChange={(e) => createOrUpdateProfile({ preferredTtsVoiceEn: e.target.value || undefined })}
-              >
-                <option value="">Default system voice</option>
-                {voicesEn.map((v) => <option key={v.name} value={v.name}>{v.name} ({v.lang})</option>)}
-              </Select>
-            </Field>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4 pt-3 border-t border-[var(--border)]">
             <Field label={isAr ? 'مزود الترجمة للنقر على الكلمات' : 'Remote translation fallback'}>
               <Select
                 value={translationConfig.provider}
@@ -344,16 +369,17 @@ export const SettingsPage: React.FC = () => {
                 <option value="libretranslate">LibreTranslate custom endpoint</option>
               </Select>
             </Field>
-            {translationConfig.provider === 'libretranslate' && (
-              <Field label="LibreTranslate Endpoint">
-                <Input
-                  type="url"
-                  value={translationConfig.libreTranslateEndpoint}
-                  onChange={(e) => saveTranslationConfig({ ...translationConfig, libreTranslateEndpoint: e.target.value })}
-                />
-              </Field>
-            )}
           </div>
+
+          {translationConfig.provider === 'libretranslate' && (
+            <Field label="LibreTranslate Endpoint">
+              <Input
+                type="url"
+                value={translationConfig.libreTranslateEndpoint}
+                onChange={(e) => saveTranslationConfig({ ...translationConfig, libreTranslateEndpoint: e.target.value })}
+              />
+            </Field>
+          )}
         </div>
       </Panel>
 
@@ -502,7 +528,7 @@ export const SettingsPage: React.FC = () => {
           <div className="flex flex-wrap gap-2.5">
             <Button type="button" variant="secondary" size="sm" onClick={handleExport}>
               <Download className="w-3.5 h-3.5" />
-              <span>{isAr ? 'تصدير JSON' : 'Export JSON'}</span>
+              <span>{isAr ? 'تصدير JSON (10 جداول)' : 'Export JSON (10 tables)'}</span>
             </Button>
             <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
               <Upload className="w-3.5 h-3.5" />
@@ -551,6 +577,16 @@ export const SettingsPage: React.FC = () => {
                 </button>
               </div>
 
+              {(backupPreview.migratedFromVersion === 1 || backupPreview.archivedDuringMigration > 0) && (
+                <Alert tone="info">
+                  <p className="text-xs leading-relaxed">
+                    {isAr
+                      ? `تم تحويل نسخة قديمة (v1) بأمان. سيتم أرشفة ${backupPreview.archivedDuringMigration} من السجلات الإنجليزية القديمة داخل الأرشيف المحلي دون حذفها.`
+                      : `Legacy v1 backup detected and migrated safely. ${backupPreview.archivedDuringMigration} retired English-track record(s) will be preserved explicitly in the legacy archive — nothing is silently dropped.`}
+                  </p>
+                </Alert>
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                 {BACKUP_TABLE_KEYS.map((key) => {
                   const stat = backupPreview.tables[key];
@@ -592,8 +628,8 @@ export const SettingsPage: React.FC = () => {
                     onChange={(e) => setConfirmReplace(e.target.checked)}
                     label={
                       isAr
-                        ? 'أفهم أن خيار الاستبدال سيمسح جميع الجداول الحالية ويستبدلها بهذه النسخة بشكل ذرّي.'
-                        : 'I confirm that replacing will clear all 9 local tables and substitute this backup atomically.'
+                        ? 'أفهم أن خيار الاستبدال سيمسح جميع الجداول الحالية (10 جداول) ويستبدلها بهذه النسخة بشكل ذرّي.'
+                        : 'I confirm that replacing will clear all 10 local tables and substitute this backup atomically.'
                     }
                   />
                 </Alert>
@@ -601,7 +637,7 @@ export const SettingsPage: React.FC = () => {
 
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="secondary" size="sm" onClick={resetImportState}>
-                  {isAr ? 'إلغاء' : 'Cancel'}
+                  {copy.common.cancel}
                 </Button>
                 <Button
                   type="button"
@@ -627,6 +663,7 @@ export const SettingsPage: React.FC = () => {
                 </p>
                 <p className="font-mono-data opacity-90">
                   +{importReport.totalInserted} inserted · {importReport.totalUpdated} updated · {importReport.totalSkippedDuplicates} duplicates skipped
+                  {importReport.archivedDuringMigration > 0 ? ` · ${importReport.archivedDuringMigration} archived` : ''}
                 </p>
               </div>
             </Alert>
@@ -636,11 +673,11 @@ export const SettingsPage: React.FC = () => {
             <Alert tone="bad">
               <div className="w-full flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs font-medium">
-                  {isAr ? 'سيتم حذف جميع الدروس المكتملة والمفردات والإعدادات نهائياً من هذا الجهاز.' : 'This permanently clears all progress, vocabulary, and keys on this device.'}
+                  {isAr ? 'سيتم حذف جميع الدروس المكتملة والمفردات والإعدادات نهائياً من هذا الجهاز.' : 'This permanently clears all progress, vocabulary, archive, and keys on this device.'}
                 </p>
                 <div className="flex gap-2">
                   <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmClear(false)}>
-                    {isAr ? 'إلغاء' : 'Cancel'}
+                    {copy.common.cancel}
                   </Button>
                   <Button type="button" variant="danger" size="sm" onClick={handleClearAll}>
                     {isAr ? 'تأكيد الحذف' : 'Confirm Delete'}
@@ -651,6 +688,38 @@ export const SettingsPage: React.FC = () => {
           )}
         </div>
       </Panel>
+
+      {/* Transparent Read-Only Legacy English-Track Archive (shown only if records exist) */}
+      {legacyArchive.length > 0 && (
+        <Panel
+          title={isAr ? 'الأرشيف القديم لمسار الإنجليزية' : 'Archived English-track records'}
+          actions={<Badge tone="mute">{legacyArchive.length} saved</Badge>}
+        >
+          <div className="space-y-3">
+            <p className="text-xs text-[var(--ink-secondary)] leading-relaxed flex items-start gap-2">
+              <Archive className="w-4 h-4 shrink-0 mt-0.5 text-[var(--ink-muted)]" />
+              <span>
+                {isAr
+                  ? 'تم الاحتفاظ بسجلاتك القديمة من مسار تعلم الإنجليزية هنا للقراءة والتصدير فقط دون حذفها تلقائياً.'
+                  : 'Retired English-track records migrated from an earlier version are preserved here read-only so no learner data is ever silently lost.'}
+              </span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(archiveSummary).map(([kind, count]) => (
+                <Badge key={kind} tone="info">
+                  {kind}: {count}
+                </Badge>
+              ))}
+            </div>
+            <div>
+              <Button type="button" variant="secondary" size="sm" onClick={handleExportLegacyArchive}>
+                <Download className="w-3.5 h-3.5" />
+                <span>{isAr ? 'تصدير الأرشيف JSON' : 'Export archive JSON'}</span>
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
     </div>
   );
 };

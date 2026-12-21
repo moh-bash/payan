@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 import { Badge, Button, List, ListItem, PageHead, Panel, Progress, Stat } from '@insiyab/react';
 import { ArrowRight, BookOpen, Flame, GraduationCap, Headphones, MessageSquare, RotateCw, Target } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
-import { getLessonsForDirection, getUnitsForDirection } from '../data';
+import { getInterfaceLocale, resolveLocalizedText, UI_COPY } from '../config/i18n';
+import { getArabicLessons, getArabicUnits } from '../data';
 import { isWordDueForReview } from '../lib/spaced-repetition/sm2';
 import { formatLocalDate } from '../lib/utilities/tokenize';
 import { useAppStore } from '../stores/useAppStore';
@@ -16,18 +17,18 @@ export const DashboardPage: React.FC = () => {
   const navigate = useAppStore((s) => s.navigate);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
+  const copy = UI_COPY[uiLang];
+  const locale = getInterfaceLocale(uiLang);
 
-  const lessons = useMemo(() => getLessonsForDirection(direction), [direction]);
-  const units = useMemo(() => getUnitsForDirection(direction), [direction]);
+  const lessons = useMemo(() => getArabicLessons(), []);
+  const units = useMemo(() => getArabicUnits(), []);
 
   const completedCount = lessons.filter((l) => lessonProgress[l.id]?.completed).length;
   const nextLesson = lessons.find((l) => !lessonProgress[l.id]?.completed) ?? lessons[0];
   const progressPct = lessons.length ? Math.round((completedCount / lessons.length) * 100) : 0;
 
-  const dirVocab = vocabulary.filter((v) => v.direction === direction);
-  const dueWords = dirVocab.filter((v) => isWordDueForReview(v));
+  const dueWords = vocabulary.filter((v) => isWordDueForReview(v));
 
   const todayStr = formatLocalDate();
   const minutesToday = activityLogs
@@ -41,36 +42,43 @@ export const DashboardPage: React.FC = () => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000);
       const key = formatLocalDate(d);
-      const label = d.toLocaleDateString(isAr ? 'ar' : 'en', { weekday: 'short' });
+      const label = d.toLocaleDateString(locale, { weekday: 'short' });
       const total = activityLogs
         .filter((l) => l.date === key)
         .reduce((acc, l) => acc + (l.minutesSpent || 0), 0);
       out.push({ day: label, minutes: total });
     }
     return out;
-  }, [activityLogs, isAr]);
+  }, [activityLogs, locale]);
 
   const recentLogs = activityLogs.slice(0, 5);
+
+  const welcomeTitle =
+    uiLang === 'ar'
+      ? `أهلاً بك، ${profile?.name || 'متعلم'}`
+      : uiLang === 'fr'
+        ? `Bon retour, ${profile?.name || 'Apprenant'}`
+        : uiLang === 'es'
+          ? `Hola de nuevo, ${profile?.name || 'Estudiante'}`
+          : `Welcome back, ${profile?.name || 'Learner'}`;
 
   return (
     <div className="space-y-6">
       <PageHead
-        eyebrow={
-          direction === 'en-to-ar'
-            ? `Arabic (MSA) · Level ${profile?.currentLevel ?? 'A0'} · ${progressPct}% of curriculum`
-            : `اللغة الإنجليزية · المستوى ${profile?.currentLevel ?? 'A0'} · ${progressPct}% من المنهج`
-        }
-        title={
-          isAr
-            ? `أهلاً بك، ${profile?.name || 'متعلم'}`
-            : `Welcome back, ${profile?.name || 'Learner'}`
-        }
+        eyebrow={`${copy.targetLabel} · ${copy.common.level} ${profile?.currentLevel ?? 'A0'} · ${progressPct}%`}
+        title={welcomeTitle}
         actions={
           dueWords.length > 0 ? (
             <Button type="button" variant="secondary" size="sm" onClick={() => navigate('review')}>
               <RotateCw className="w-4 h-4 text-[var(--accent)]" />
               <span className="tabular-nums">
-                {isAr ? `مراجعة ${dueWords.length} كلمات` : `Review ${dueWords.length} due`}
+                {isAr
+                  ? `مراجعة ${dueWords.length} كلمات`
+                  : uiLang === 'fr'
+                    ? `Réviser ${dueWords.length}`
+                    : uiLang === 'es'
+                      ? `Repasar ${dueWords.length}`
+                      : `Review ${dueWords.length} due`}
               </span>
             </Button>
           ) : undefined
@@ -86,18 +94,18 @@ export const DashboardPage: React.FC = () => {
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[var(--accent)]">
                   {completedCount === 0
-                    ? isAr ? 'الدرس الأول المقترح' : 'Recommended first lesson'
-                    : isAr ? 'متابعة المسار التعليمي' : 'Next in your path'}
+                    ? isAr ? 'الدرس الأول المقترح' : uiLang === 'fr' ? 'Première leçon recommandée' : uiLang === 'es' ? 'Primera lección recomendada' : 'Recommended first lesson'
+                    : isAr ? 'متابعة المسار التعليمي' : uiLang === 'fr' ? 'Leçon suivante' : uiLang === 'es' ? 'Siguiente lección' : 'Next in your path'}
                   {' · '}
                   {nextLesson.level}
                   {' · '}
-                  {nextLesson.durationMinutes} {isAr ? 'دقيقة' : 'min'}
+                  {nextLesson.durationMinutes} {copy.common.minutes}
                 </p>
                 <h2 className="mt-1 font-display text-xl font-bold text-[var(--ink)]">
-                  {isAr ? nextLesson.title.ar : nextLesson.title.en}
+                  {resolveLocalizedText(nextLesson.title, uiLang)}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-                  {isAr ? nextLesson.subtitle.ar : nextLesson.subtitle.en}
+                  {resolveLocalizedText(nextLesson.subtitle, uiLang)}
                 </p>
               </div>
             </div>
@@ -110,7 +118,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => navigate('lesson', { lessonId: nextLesson.id })}
               className="whitespace-nowrap shrink-0"
             >
-              <span>{completedCount === 0 ? (isAr ? 'ابدأ الدرس' : 'Start Lesson') : (isAr ? 'متابعة الدرس' : 'Continue Lesson')}</span>
+              <span>{completedCount === 0 ? copy.common.startLearning : copy.common.continueLearning}</span>
               <ArrowRight className="w-4 h-4 rtl:rotate-180" />
             </Button>
           </div>
@@ -120,7 +128,7 @@ export const DashboardPage: React.FC = () => {
       {/* Real Local Metrics Row using Insiyab Stat */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Stat
-          label={isAr ? 'الهدف اليومي' : 'Daily goal'}
+          label={isAr ? 'الهدف اليومي' : uiLang === 'fr' ? 'Objectif du jour' : uiLang === 'es' ? 'Meta diaria' : 'Daily goal'}
           value={`${minutesToday} / ${dailyGoal}m`}
           icon={<Target className="w-4 h-4" />}
           tone={goalPct >= 100 ? 'ok' : minutesToday > 0 ? 'info' : 'mute'}
@@ -128,24 +136,24 @@ export const DashboardPage: React.FC = () => {
         />
 
         <Stat
-          label={isAr ? 'الاستمرارية' : 'Streak'}
-          value={`${profile?.streakDays ?? 0} ${isAr ? 'يوم' : 'days'}`}
+          label={isAr ? 'الاستمرارية' : uiLang === 'fr' ? 'Série' : uiLang === 'es' ? 'Racha' : 'Streak'}
+          value={`${profile?.streakDays ?? 0} ${isAr ? 'يوم' : uiLang === 'fr' ? 'j' : uiLang === 'es' ? 'd' : 'days'}`}
           icon={<Flame className="w-4 h-4" />}
           tone={(profile?.streakDays ?? 0) > 0 ? 'warn' : 'zero'}
           hint={isAr ? `الأطول: ${profile?.longestStreak ?? 0}` : `Best: ${profile?.longestStreak ?? 0}`}
         />
 
         <Stat
-          label={isAr ? 'الدروس المكتملة' : 'Lessons completed'}
+          label={isAr ? 'الدروس المكتملة' : uiLang === 'fr' ? 'Leçons terminées' : uiLang === 'es' ? 'Lecciones' : 'Lessons completed'}
           value={`${completedCount} / ${lessons.length}`}
           icon={<GraduationCap className="w-4 h-4" />}
           tone={completedCount > 0 ? 'ok' : 'mute'}
-          hint={`${units.length} ${isAr ? 'وحدات' : 'units'}`}
+          hint={`${units.length} ${isAr ? 'وحدات' : uiLang === 'fr' ? 'unités' : uiLang === 'es' ? 'unidades' : 'units'}`}
         />
 
         <Stat
-          label={isAr ? 'المفردات المحفوظة' : 'Saved vocabulary'}
-          value={dirVocab.length}
+          label={isAr ? 'المفردات المحفوظة' : uiLang === 'fr' ? 'Vocabulaire' : uiLang === 'es' ? 'Vocabulario' : 'Saved vocabulary'}
+          value={vocabulary.length}
           icon={<BookOpen className="w-4 h-4" />}
           tone={dueWords.length > 0 ? 'info' : 'mute'}
           hint={isAr ? `${dueWords.length} للمراجعة اليوم` : `${dueWords.length} due today`}
@@ -156,8 +164,8 @@ export const DashboardPage: React.FC = () => {
       <div className="grid lg:grid-cols-12 gap-6">
         <Panel
           className="lg:col-span-7"
-          title={isAr ? 'نشاط آخر 7 أيام (دقائق)' : 'Last 7 days (minutes studied)'}
-          actions={<Badge tone="brand">{profile?.xp ?? 0} XP</Badge>}
+          title={isAr ? 'نشاط آخر 7 أيام (دقائق)' : uiLang === 'fr' ? '7 derniers jours (min)' : uiLang === 'es' ? 'Últimos 7 días (min)' : 'Last 7 days (minutes studied)'}
+          actions={<Badge tone="brand">{profile?.xp ?? 0} {copy.common.xp}</Badge>}
         >
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -180,14 +188,14 @@ export const DashboardPage: React.FC = () => {
 
         <Panel
           className="lg:col-span-5"
-          title={isAr ? 'مركز التدريب السريع' : 'Practice hubs'}
+          title={isAr ? 'مركز التدريب السريع' : uiLang === 'fr' ? 'Pratique rapide' : uiLang === 'es' ? 'Práctica rápida' : 'Practice hubs'}
           flush
         >
           <List>
             {[
-              { id: 'reading' as const, icon: BookOpen, label: isAr ? 'مركز القراءة' : 'Reading Center', sub: isAr ? 'نصوص مع ترجمة فورية لكل كلمة' : 'Passages with clickable words' },
-              { id: 'listening' as const, icon: Headphones, label: isAr ? 'مركز الاستماع' : 'Listening Center', sub: isAr ? 'حوارات بتحكم في السرعة' : 'Dialogues with slow playback' },
-              { id: 'conversations' as const, icon: MessageSquare, label: isAr ? 'المحادثات الواقعية' : 'Role-Play Conversations', sub: isAr ? 'مواقف يومية موجّهة وحرّة' : 'Guided & free dialogue practice' },
+              { id: 'reading' as const, icon: BookOpen, label: copy.nav.reading, sub: isAr ? 'نصوص عربية مع ترجمة فورية لكل كلمة' : 'Arabic passages with clickable words' },
+              { id: 'listening' as const, icon: Headphones, label: copy.nav.listening, sub: isAr ? 'حوارات بتحكم في السرعة' : 'Arabic dialogues with slow playback' },
+              { id: 'conversations' as const, icon: MessageSquare, label: copy.nav.conversations, sub: isAr ? 'مواقف يومية موجّهة وحرّة' : 'Guided & free Arabic role-play' },
             ].map((hub) => {
               const Icon = hub.icon;
               return (
@@ -213,12 +221,12 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Recent Activity */}
-      <Panel title={isAr ? 'النشاط الأخير' : 'Recent activity'} flush={recentLogs.length > 0}>
+      <Panel title={isAr ? 'النشاط الأخير' : uiLang === 'fr' ? 'Activité récente' : uiLang === 'es' ? 'Actividad reciente' : 'Recent activity'} flush={recentLogs.length > 0}>
         {recentLogs.length === 0 ? (
           <p className="text-sm text-[var(--ink-muted)]">
             {isAr
               ? 'لا يوجد نشاط مسجّل بعد. ابدأ أول درس لتظهر إنجازاتك هنا.'
-              : 'No study activity recorded yet. Complete your first lesson to see your real progress log here.'}
+              : 'No study activity recorded yet. Complete your first Arabic lesson to see your progress log here.'}
           </p>
         ) : (
           <List>
@@ -226,7 +234,7 @@ export const DashboardPage: React.FC = () => {
               <ListItem
                 key={log.id ?? i}
                 title={log.title}
-                desc={`${log.kind} · ${log.date} · ${log.minutesSpent} ${isAr ? 'د' : 'min'}`}
+                desc={`${log.kind} · ${log.date} · ${log.minutesSpent} ${copy.common.minutes}`}
                 end={<Badge tone="ok">+{log.xpEarned} XP</Badge>}
               />
             ))}

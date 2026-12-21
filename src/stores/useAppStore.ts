@@ -9,19 +9,20 @@ import {
 } from '../lib/database/db';
 import { calculateNextReview, type ReviewQuality } from '../lib/spaced-repetition/sm2';
 import { formatLocalDate, normalizeForMatch } from '../lib/utilities/tokenize';
-import type {
-  ActivityLog,
-  AIProviderConfig,
-  GeneratedAIItem,
-  LearningDirection,
-  LessonProgress,
-  LevelCode,
-  RouteId,
-  ThemeMode,
-  TranslationProviderConfig,
-  UILanguage,
-  UserProfile,
-  VocabItem,
+import {
+  TARGET_LANGUAGE,
+  type ActivityLog,
+  type AIProviderConfig,
+  type GeneratedAIItem,
+  type LegacyArchiveRecord,
+  type LessonProgress,
+  type LevelCode,
+  type RouteId,
+  type ThemeMode,
+  type TranslationProviderConfig,
+  type UILanguage,
+  type UserProfile,
+  type VocabItem,
 } from '../types';
 
 const DEFAULT_AI_CONFIG: AIProviderConfig = {
@@ -116,6 +117,7 @@ interface AppState {
   listeningHistory: Record<string, ListeningHistoryRecord>;
   conversationHistory: Record<string, ConversationHistoryRecord>;
   aiContent: GeneratedAIItem[];
+  legacyArchive: LegacyArchiveRecord[];
   aiConfig: AIProviderConfig;
   translationConfig: TranslationProviderConfig;
   toasts: ToastMessage[];
@@ -132,12 +134,11 @@ interface AppState {
   completeOnboarding: (data: {
     name: string;
     nativeLanguage: UILanguage;
-    learningDirection: LearningDirection;
     currentLevel: LevelCode;
     dailyGoalMinutes: number;
     interests: string[];
   }) => Promise<void>;
-  switchDirection: (direction: LearningDirection) => Promise<void>;
+  setInterfaceLanguage: (lang: UILanguage) => Promise<void>;
   toggleTheme: () => Promise<void>;
 
   recordLessonCompletion: (lessonId: string, title: string, score: number, xpReward: number, minutesSpent: number) => Promise<void>;
@@ -203,6 +204,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   listeningHistory: {},
   conversationHistory: {},
   aiContent: [],
+  legacyArchive: [],
   aiConfig: loadAIConfig(),
   translationConfig: loadTranslationConfig(),
   toasts: [],
@@ -220,6 +222,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         listeningArr,
         convoArr,
         aiArr,
+        archiveArr,
       ] = await Promise.all([
         db.profile.get('default'),
         db.lessonProgress.toArray(),
@@ -230,6 +233,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         db.listeningHistory.toArray(),
         db.conversationHistory.toArray(),
         db.aiContent.orderBy('createdAt').reverse().toArray(),
+        db.legacyArchive.toArray(),
       ]);
 
       const lessonProgress: Record<string, LessonProgress> = {};
@@ -258,6 +262,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         listeningHistory,
         conversationHistory,
         aiContent: aiArr,
+        legacyArchive: archiveArr,
       });
     } catch (err) {
       set({ initialized: true });
@@ -318,7 +323,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       id: 'default',
       name: existing?.name ?? 'Learner',
       nativeLanguage: existing?.nativeLanguage ?? 'en',
-      learningDirection: existing?.learningDirection ?? 'en-to-ar',
+      targetLanguage: TARGET_LANGUAGE,
       currentLevel: existing?.currentLevel ?? 'A0',
       dailyGoalMinutes: existing?.dailyGoalMinutes ?? 15,
       interests: existing?.interests ?? ['everyday', 'travel'],
@@ -332,7 +337,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       showDiacritics: existing?.showDiacritics ?? true,
       showTransliteration: existing?.showTransliteration ?? true,
       preferredTtsVoiceAr: existing?.preferredTtsVoiceAr,
-      preferredTtsVoiceEn: existing?.preferredTtsVoiceEn,
       ttsRate: existing?.ttsRate ?? 0.95,
       ...partial,
     };
@@ -345,11 +349,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   completeOnboarding: async (data) => {
     const today = formatLocalDate();
     const savedTheme = (localStorage.getItem('bayan_theme') as ThemeMode | null) ?? 'light';
+    const defaultName =
+      data.nativeLanguage === 'ar'
+        ? 'متعلم'
+        : data.nativeLanguage === 'fr'
+          ? 'Apprenant'
+          : data.nativeLanguage === 'es'
+            ? 'Estudiante'
+            : 'Learner';
     const profile: UserProfile = {
       id: 'default',
-      name: data.name.trim() || (data.nativeLanguage === 'ar' ? 'متعلم' : 'Learner'),
+      name: data.name.trim() || defaultName,
       nativeLanguage: data.nativeLanguage,
-      learningDirection: data.learningDirection,
+      targetLanguage: TARGET_LANGUAGE,
       currentLevel: data.currentLevel,
       dailyGoalMinutes: data.dailyGoalMinutes,
       interests: data.interests,
@@ -369,15 +381,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ profile, route: 'dashboard' });
   },
 
-  switchDirection: async (direction) => {
-    const nativeLanguage: UILanguage = direction === 'ar-to-en' ? 'ar' : 'en';
-    await get().createOrUpdateProfile({ learningDirection: direction, nativeLanguage });
-    get().pushToast(
-      direction === 'ar-to-en'
-        ? 'تم التبديل إلى مسار تعلّم الإنجليزية — تم حفظ تقدمك السابق.'
-        : 'Switched to Learn Arabic path — your previous progress is preserved.',
-      'info'
-    );
+  setInterfaceLanguage: async (lang) => {
+    await get().createOrUpdateProfile({ nativeLanguage: lang });
+    const message =
+      lang === 'ar'
+        ? 'تم تحديث لغة الواجهة إلى العربية.'
+        : lang === 'fr'
+          ? 'Langue de l’interface mise à jour : Français.'
+          : lang === 'es'
+            ? 'Idioma de la interfaz actualizado: Español.'
+            : 'Interface language updated to English.';
+    get().pushToast(message, 'info');
   },
 
   toggleTheme: async () => {
@@ -447,19 +461,26 @@ export const useAppStore = create<AppState>((set, get) => ({
   saveVocabularyWord: async (item) => {
     const incomingNorm = normalizeForMatch(item.word);
     const existing = get().vocabulary.find(
-      (v) =>
-        v.id === item.id ||
-        (v.direction === item.direction && normalizeForMatch(v.word) === incomingNorm)
+      (v) => v.id === item.id || normalizeForMatch(v.word) === incomingNorm
     );
+    const uiLang = get().profile?.nativeLanguage ?? 'en';
     if (existing) {
       get().pushToast(
-        get().profile?.nativeLanguage === 'ar' ? 'الكلمة محفوظة بالفعل في مفرداتك.' : 'This word is already saved in your vocabulary.',
+        uiLang === 'ar'
+          ? 'الكلمة محفوظة بالفعل في مفرداتك.'
+          : uiLang === 'fr'
+            ? 'Ce mot est déjà dans votre vocabulaire.'
+            : uiLang === 'es'
+              ? 'Esta palabra ya está guardada en tu vocabulario.'
+              : 'This word is already saved in your vocabulary.',
         'info'
       );
       return;
     }
+    const { direction: _dropDir, ...cleanItem } = item;
     const newItem: VocabItem = {
-      ...item,
+      ...cleanItem,
+      targetLanguage: TARGET_LANGUAGE,
       favorite: item.favorite ?? false,
       status: 'new',
       interval: 0,
@@ -473,7 +494,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     await db.vocabulary.put(newItem);
     set((s) => ({ vocabulary: [newItem, ...s.vocabulary] }));
     get().pushToast(
-      get().profile?.nativeLanguage === 'ar' ? `تم حفظ "${item.word}" في مفرداتك` : `Saved "${item.word}" to your vocabulary`,
+      uiLang === 'ar'
+        ? `تم حفظ "${item.word}" في مفرداتك`
+        : uiLang === 'fr'
+          ? `« ${item.word} » enregistré dans votre vocabulaire`
+          : uiLang === 'es'
+            ? `"${item.word}" guardado en tu vocabulario`
+            : `Saved "${item.word}" to your vocabulary`,
       'success'
     );
   },
@@ -668,8 +695,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   saveAIItem: async (item) => {
-    await db.aiContent.put(item);
-    set((s) => ({ aiContent: [item, ...s.aiContent] }));
+    const { direction: _dropDir, ...cleanItem } = item;
+    const saved: GeneratedAIItem = { ...cleanItem, targetLanguage: TARGET_LANGUAGE };
+    await db.aiContent.put(saved);
+    set((s) => ({ aiContent: [saved, ...s.aiContent] }));
   },
 
   flagAIItem: async (id, issue) => {

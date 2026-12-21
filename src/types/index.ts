@@ -1,5 +1,20 @@
-export type LearningDirection = 'en-to-ar' | 'ar-to-en';
-export type UILanguage = 'en' | 'ar';
+export const TARGET_LANGUAGE = 'ar' as const;
+export type TargetLanguage = typeof TARGET_LANGUAGE;
+
+/**
+ * Legacy learning direction preserved strictly for Dexie v1 -> v2
+ * and backup v1 -> v2 migration without silent data loss.
+ */
+export type LegacyLearningDirection = 'en-to-ar' | 'ar-to-en';
+
+/**
+ * Learner interface / explanation language identifiers.
+ * Primary supported interface languages: 'en' | 'fr' | 'es'.
+ * 'ar' is retained for backwards compatibility with existing RTL profiles.
+ */
+export type UILanguage = 'en' | 'fr' | 'es' | 'ar';
+export const PRIMARY_INTERFACE_LANGUAGES: readonly Exclude<UILanguage, 'ar'>[] = ['en', 'fr', 'es'];
+
 export type LevelCode = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 export type VocabStatus = 'new' | 'learning' | 'reviewing' | 'mastered';
 export type ThemeMode = 'light' | 'dark';
@@ -22,16 +37,48 @@ export type RouteId =
   | 'search'
   | 'about';
 
-export interface BilingualText {
+/**
+ * Shared multilingual UI / curriculum gloss container.
+ * Core Arabic curriculum stays singular; interface explanations resolve
+ * to `en` | `fr` | `es` | `ar` with safe fallback to `en`.
+ */
+export interface LocalizedText {
   en: string;
   ar: string;
+  fr?: string;
+  es?: string;
+}
+
+/** @deprecated Use LocalizedText */
+export type BilingualText = LocalizedText;
+
+export type LegacyArchiveKind =
+  | 'profile-meta'
+  | 'lessonProgress'
+  | 'vocabulary'
+  | 'bookmarks'
+  | 'readingHistory'
+  | 'listeningHistory'
+  | 'conversationHistory'
+  | 'aiContent';
+
+export interface LegacyArchiveRecord {
+  id: string;
+  kind: LegacyArchiveKind;
+  originalId: string;
+  reason: 'english-learning-track-retired';
+  archivedAt: string;
+  payload: unknown;
 }
 
 export interface VocabItem {
   id: string;
-  word: string; // Target language (Arabic with diacritics or English)
-  translation: string; // Native explanation/translation
-  direction: LearningDirection;
+  word: string; // Target Arabic word (with diacritics/tashkil)
+  translation: string; // Default gloss (English) or user-saved meaning
+  translations?: Partial<Record<Exclude<UILanguage, 'ar'>, string>>;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field retained only for migration of pre-v2 saved items */
+  direction?: LegacyLearningDirection;
   pronunciation: string; // Transliteration / phonetic hint
   ipa?: string;
   partOfSpeech: string;
@@ -83,7 +130,7 @@ export interface MatchingPair {
 export interface Exercise {
   id: string;
   type: ExerciseType;
-  prompt: BilingualText;
+  prompt: LocalizedText;
   targetText?: string; // Text to speak or display as primary stimulus
   audioText?: string; // Text passed to TTS
   audioLang?: 'ar-SA' | 'en-US';
@@ -94,8 +141,8 @@ export interface Exercise {
   matchingPairs?: MatchingPair[];
   scrambledWords?: string[];
   correctOrder?: string[];
-  explanation: BilingualText;
-  hint?: BilingualText;
+  explanation: LocalizedText;
+  hint?: LocalizedText;
   blankSentence?: string; // Contains "___"
   contextLines?: { speaker: string; text: string; translation: string }[];
   sampleAnswer?: string;
@@ -119,8 +166,8 @@ export interface LetterCard {
 }
 
 export interface GrammarPoint {
-  title: BilingualText;
-  summary: BilingualText;
+  title: LocalizedText;
+  summary: LocalizedText;
   rule: string;
   examples: {
     target: string;
@@ -128,14 +175,14 @@ export interface GrammarPoint {
     native: string;
     note?: string;
   }[];
-  commonMistake?: BilingualText;
+  commonMistake?: LocalizedText;
 }
 
 export interface LessonSection {
   id: string;
   kind: 'intro' | 'visual-alphabet' | 'vocabulary' | 'grammar' | 'examples' | 'reading' | 'listening';
-  title: BilingualText;
-  body: BilingualText;
+  title: LocalizedText;
+  body: LocalizedText;
   letters?: LetterCard[];
   vocabIds?: string[];
   grammarPoint?: GrammarPoint;
@@ -145,43 +192,49 @@ export interface LessonSection {
     translation: string;
     audioText?: string;
   };
-  tip?: BilingualText;
+  tip?: LocalizedText;
 }
 
 export interface Lesson {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
   stageNumber: number;
   unitId: string;
   order: number;
-  title: BilingualText;
-  subtitle: BilingualText;
+  title: LocalizedText;
+  subtitle: LocalizedText;
   durationMinutes: number;
   xpReward: number;
-  objectives: BilingualText[];
+  objectives: LocalizedText[];
   illustrationKey?: string;
   sections: LessonSection[];
   exercises: Exercise[];
-  summary: BilingualText;
+  summary: LocalizedText;
   nextLessonId?: string;
 }
 
 export interface CurriculumUnit {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
   stageNumber: number;
-  stageTitle: BilingualText;
-  title: BilingualText;
-  description: BilingualText;
+  stageTitle: LocalizedText;
+  title: LocalizedText;
+  description: LocalizedText;
   illustrationKey: string;
   lessonIds: string[];
 }
 
 export interface ReadingPassage {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
   topic: string;
   title: string;
@@ -195,10 +248,10 @@ export interface ReadingPassage {
   }[];
   questions: {
     id: string;
-    question: BilingualText;
+    question: LocalizedText;
     options: ExerciseOption[];
     correctOptionId: string;
-    explanation: BilingualText;
+    explanation: LocalizedText;
   }[];
   keyVocabIds: string[];
   source?: 'curriculum' | 'ai';
@@ -206,10 +259,12 @@ export interface ReadingPassage {
 
 export interface ListeningTrack {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
   topic: string;
-  title: BilingualText;
+  title: LocalizedText;
   durationLabel: string;
   kind: 'words' | 'sentences' | 'dialogue';
   lines: {
@@ -219,10 +274,10 @@ export interface ListeningTrack {
   }[];
   questions: {
     id: string;
-    question: BilingualText;
+    question: LocalizedText;
     options: ExerciseOption[];
     correctOptionId: string;
-    explanation: BilingualText;
+    explanation: LocalizedText;
   }[];
 }
 
@@ -238,19 +293,21 @@ export interface DialogueTurn {
     text: string;
     translation: string;
     isBest: boolean;
-    feedback: BilingualText;
+    feedback: LocalizedText;
   }[];
 }
 
 export interface ConversationScenario {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
   topic: string;
-  title: BilingualText;
-  description: BilingualText;
+  title: LocalizedText;
+  description: LocalizedText;
   illustrationKey: string;
-  objectives: BilingualText[];
+  objectives: LocalizedText[];
   partnerName: string;
   learnerRole: string;
   usefulVocab: { word: string; translation: string; transliteration?: string }[];
@@ -261,7 +318,7 @@ export interface UserProfile {
   id: string; // 'default'
   name: string;
   nativeLanguage: UILanguage;
-  learningDirection: LearningDirection;
+  targetLanguage: TargetLanguage;
   currentLevel: LevelCode;
   dailyGoalMinutes: number;
   interests: string[];
@@ -275,7 +332,6 @@ export interface UserProfile {
   showDiacritics: boolean;
   showTransliteration: boolean;
   preferredTtsVoiceAr?: string;
-  preferredTtsVoiceEn?: string;
   ttsRate: number;
 }
 
@@ -301,8 +357,8 @@ export interface ActivityLog {
 
 export interface Achievement {
   id: string;
-  title: BilingualText;
-  description: BilingualText;
+  title: LocalizedText;
+  description: LocalizedText;
   unlockedAt?: string;
   progress: number;
   target: number;
@@ -336,20 +392,24 @@ export interface WordAnnotation {
 
 export interface PlacementQuestion {
   id: string;
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   level: LevelCode;
-  prompt: BilingualText;
+  prompt: LocalizedText;
   stimulus?: string;
   options: ExerciseOption[];
   correctOptionId: string;
-  explanation: BilingualText;
+  explanation: LocalizedText;
 }
 
 export interface GeneratedAIItem {
   id: string;
   createdAt: string;
   kind: 'vocabulary' | 'reading' | 'grammar' | 'writing';
-  direction: LearningDirection;
+  targetLanguage?: TargetLanguage;
+  /** @deprecated Legacy field */
+  direction?: LegacyLearningDirection;
   title: string;
   payload: unknown;
   flaggedIssue?: string;

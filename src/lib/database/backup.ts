@@ -1,8 +1,9 @@
 import { normalizeForMatch } from '../utilities/tokenize';
 import { ExportPayloadSchema, type ExportPayload } from '../validation/schemas';
 import { db, getAllDatabaseTables, isQuotaExceededError, type BayanDatabase } from './db';
+import { partitionLegacyDataset } from './migration';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
 
 export type BackupTableKey =
   | 'profile'
@@ -13,7 +14,8 @@ export type BackupTableKey =
   | 'readingHistory'
   | 'listeningHistory'
   | 'conversationHistory'
-  | 'aiContent';
+  | 'aiContent'
+  | 'legacyArchive';
 
 export const BACKUP_TABLE_KEYS: BackupTableKey[] = [
   'profile',
@@ -25,6 +27,7 @@ export const BACKUP_TABLE_KEYS: BackupTableKey[] = [
   'listeningHistory',
   'conversationHistory',
   'aiContent',
+  'legacyArchive',
 ];
 
 export interface TableCountSummary {
@@ -36,6 +39,8 @@ export interface TableCountSummary {
 export interface BackupPreview {
   ok: true;
   schemaVersion: number;
+  migratedFromVersion?: number;
+  archivedDuringMigration: number;
   exportedAt: string;
   payload: ExportPayload;
   tables: Record<BackupTableKey, TableCountSummary>;
@@ -58,6 +63,8 @@ export interface TableImportResult {
 export interface BackupImportResult {
   ok: true;
   mode: 'merge' | 'replace';
+  migratedFromVersion?: number;
+  archivedDuringMigration: number;
   tables: Record<BackupTableKey, TableImportResult>;
   totalInserted: number;
   totalUpdated: number;
@@ -69,8 +76,8 @@ export interface BackupImportFailure {
   error: string;
 }
 
-function vocabFingerprint(direction: string, word: string): string {
-  return `${direction}::${normalizeForMatch(word)}`;
+function vocabFingerprint(word: string): string {
+  return normalizeForMatch(word);
 }
 
 function activityLogFingerprint(log: {
@@ -83,7 +90,16 @@ function activityLogFingerprint(log: {
   return `${log.date}|${log.timestamp}|${log.kind}|${log.title}|${log.xpEarned}`;
 }
 
-export function parseBackupPayload(rawJson: string): { ok: true; payload: ExportPayload } | BackupValidationError {
+export function parseBackupPayload(
+  rawJson: string
+):
+  | {
+      ok: true;
+      payload: ExportPayload;
+      migratedFromVersion?: number;
+      archivedDuringMigration: number;
+    }
+  | BackupValidationError {
   let raw: unknown;
   try {
     raw = JSON.parse(rawJson);
@@ -108,7 +124,42 @@ export function parseBackupPayload(rawJson: string): { ok: true; payload: Export
     };
   }
 
-  return { ok: true, payload: parsed.data };
+  const data = parsed.data;
+  const previousArchiveCount = data.schemaVersion === 2 ? data.legacyArchive.length : 0;
+  const partitioned = partitionLegacyDataset({
+    profile: data.profile,
+    lessonProgress: data.lessonProgress,
+    vocabulary: data.vocabulary,
+    bookmarks: data.bookmarks,
+    readingHistory: data.readingHistory,
+    listeningHistory: data.listeningHistory,
+    conversationHistory: data.conversationHistory,
+    aiContent: data.aiContent,
+    legacyArchive: data.schemaVersion === 2 ? data.legacyArchive : [],
+  });
+
+  const migratedPayload: ExportPayload = {
+    schemaVersion: 2,
+    exportedAt: data.exportedAt,
+    app: 'bayan-language-studio',
+    profile: partitioned.profiles,
+    lessonProgress: partitioned.lessonProgress,
+    vocabulary: partitioned.vocabulary,
+    activityLogs: data.activityLogs,
+    bookmarks: partitioned.bookmarks,
+    readingHistory: partitioned.readingHistory,
+    listeningHistory: partitioned.listeningHistory,
+    conversationHistory: partitioned.conversationHistory,
+    aiContent: partitioned.aiContent,
+    legacyArchive: partitioned.archived,
+  };
+
+  return {
+    ok: true,
+    payload: migratedPayload,
+    migratedFromVersion: data.schemaVersion === 1 ? 1 : undefined,
+    archivedDuringMigration: Math.max(0, partitioned.archived.length - previousArchiveCount),
+  };
 }
 
 export async function previewBackupImport(
@@ -118,7 +169,7 @@ export async function previewBackupImport(
   const parsed = parseBackupPayload(rawJson);
   if (!parsed.ok) return parsed;
 
-  const { payload } = parsed;
+  const { payload, migratedFromVersion, archivedDuringMigration } = parsed;
 
   const [
     existingProfile,
@@ -130,6 +181,7 @@ export async function previewBackupImport(
     existingListening,
     existingConvo,
     existingAI,
+    existingArchive,
   ] = await targetDb.transaction('r', getAllDatabaseTables(targetDb), () =>
     Promise.all([
       targetDb.profile.toArray(),
@@ -141,12 +193,13 @@ export async function previewBackupImport(
       targetDb.listeningHistory.toArray(),
       targetDb.conversationHistory.toArray(),
       targetDb.aiContent.toArray(),
+      targetDb.legacyArchive.toArray(),
     ])
   );
 
   const profileIds = new Set(existingProfile.map((p) => p.id));
   const lessonIds = new Set(existingLessons.map((l) => l.lessonId));
-  const vocabKeys = new Set(existingVocab.map((v) => vocabFingerprint(v.direction, v.word)));
+  const vocabKeys = new Set(existingVocab.map((v) => vocabFingerprint(v.word)));
   const vocabIds = new Set(existingVocab.map((v) => v.id));
   const logFingerprints = new Set(existingLogs.map(activityLogFingerprint));
   const bookmarkIds = new Set(existingBookmarks.map((b) => b.id));
@@ -154,6 +207,7 @@ export async function previewBackupImport(
   const listeningIds = new Set(existingListening.map((l) => l.id));
   const convoIds = new Set(existingConvo.map((c) => c.id));
   const aiIds = new Set(existingAI.map((a) => a.id));
+  const archiveIds = new Set(existingArchive.map((a) => a.id));
 
   const tables: Record<BackupTableKey, TableCountSummary> = {
     profile: {
@@ -170,7 +224,7 @@ export async function previewBackupImport(
       incoming: payload.vocabulary.length,
       existing: existingVocab.length,
       duplicates: payload.vocabulary.filter(
-        (v) => vocabIds.has(v.id) || vocabKeys.has(vocabFingerprint(v.direction, v.word))
+        (v) => vocabIds.has(v.id) || vocabKeys.has(vocabFingerprint(v.word))
       ).length,
     },
     activityLogs: {
@@ -203,6 +257,11 @@ export async function previewBackupImport(
       existing: existingAI.length,
       duplicates: payload.aiContent.filter((a) => aiIds.has(a.id)).length,
     },
+    legacyArchive: {
+      incoming: payload.legacyArchive.length,
+      existing: existingArchive.length,
+      duplicates: payload.legacyArchive.filter((a) => archiveIds.has(a.id)).length,
+    },
   };
 
   const totalIncoming = BACKUP_TABLE_KEYS.reduce((s, k) => s + tables[k].incoming, 0);
@@ -210,7 +269,9 @@ export async function previewBackupImport(
 
   return {
     ok: true,
-    schemaVersion: payload.schemaVersion,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    migratedFromVersion,
+    archivedDuringMigration,
     exportedAt: payload.exportedAt,
     payload,
     tables,
@@ -224,11 +285,9 @@ function emptyTableResult(): TableImportResult {
 }
 
 /**
- * Atomically imports all 9 tables into IndexedDB.
- * In `merge` mode, preserves existing progress by merging best scores, deduplicating
- * normalized vocabulary words and activity logs, and inserting new records.
- * In `replace` mode, clears all 9 tables and writes the validated backup inside one transaction.
- * Any failure rolls back the entire transaction so local data is never left half-restored.
+ * Atomically imports all 10 tables into IndexedDB (including legacyArchive).
+ * Legacy v1 backups containing retired English-track (`ar-to-en`) items are
+ * migrated safely and archived explicitly with zero silent data loss.
  */
 export async function importBackupData(
   rawJson: string,
@@ -240,7 +299,7 @@ export async function importBackupData(
     return { ok: false, error: parsed.error };
   }
 
-  const { payload } = parsed;
+  const { payload, migratedFromVersion, archivedDuringMigration } = parsed;
   const results: Record<BackupTableKey, TableImportResult> = {
     profile: emptyTableResult(),
     lessonProgress: emptyTableResult(),
@@ -251,6 +310,7 @@ export async function importBackupData(
     listeningHistory: emptyTableResult(),
     conversationHistory: emptyTableResult(),
     aiContent: emptyTableResult(),
+    legacyArchive: emptyTableResult(),
   };
 
   try {
@@ -266,6 +326,7 @@ export async function importBackupData(
           targetDb.listeningHistory.clear(),
           targetDb.conversationHistory.clear(),
           targetDb.aiContent.clear(),
+          targetDb.legacyArchive.clear(),
         ]);
 
         if (payload.profile.length) {
@@ -280,7 +341,7 @@ export async function importBackupData(
           const seenVocab = new Set<string>();
           const uniqueVocab = [];
           for (const v of payload.vocabulary) {
-            const fp = vocabFingerprint(v.direction, v.word);
+            const fp = vocabFingerprint(v.word);
             if (seenVocab.has(fp)) {
               results.vocabulary.skippedDuplicates += 1;
               continue;
@@ -327,6 +388,10 @@ export async function importBackupData(
           await targetDb.aiContent.bulkPut(payload.aiContent);
           results.aiContent.inserted = payload.aiContent.length;
         }
+        if (payload.legacyArchive.length) {
+          await targetDb.legacyArchive.bulkPut(payload.legacyArchive);
+          results.legacyArchive.inserted = payload.legacyArchive.length;
+        }
         return;
       }
 
@@ -340,6 +405,7 @@ export async function importBackupData(
         } else {
           await targetDb.profile.put({
             ...existing,
+            targetLanguage: 'ar',
             xp: Math.max(existing.xp, incoming.xp),
             longestStreak: Math.max(existing.longestStreak, incoming.longestStreak),
             streakDays: Math.max(existing.streakDays, incoming.streakDays),
@@ -371,12 +437,12 @@ export async function importBackupData(
         }
       }
 
-      // 3. Vocabulary (deduplicate by id AND normalized direction::word)
+      // 3. Vocabulary (deduplicate by id AND normalized Arabic word)
       const existingVocab = await targetDb.vocabulary.toArray();
       const vocabById = new Set(existingVocab.map((v) => v.id));
-      const vocabByFp = new Set(existingVocab.map((v) => vocabFingerprint(v.direction, v.word)));
+      const vocabByFp = new Set(existingVocab.map((v) => vocabFingerprint(v.word)));
       for (const incoming of payload.vocabulary) {
-        const fp = vocabFingerprint(incoming.direction, incoming.word);
+        const fp = vocabFingerprint(incoming.word);
         if (vocabById.has(incoming.id) || vocabByFp.has(fp)) {
           results.vocabulary.skippedDuplicates += 1;
           continue;
@@ -387,7 +453,7 @@ export async function importBackupData(
         results.vocabulary.inserted += 1;
       }
 
-      // 4. Activity Logs (deduplicate by composite fingerprint, avoid auto-increment ID collisions)
+      // 4. Activity Logs
       const existingLogs = await targetDb.activityLogs.toArray();
       const existingLogFps = new Set(existingLogs.map(activityLogFingerprint));
       const newLogs = [];
@@ -480,6 +546,17 @@ export async function importBackupData(
           results.aiContent.inserted += 1;
         }
       }
+
+      // 10. Legacy Archive (never drop retired English-track records)
+      for (const incoming of payload.legacyArchive) {
+        const existing = await targetDb.legacyArchive.get(incoming.id);
+        if (existing) {
+          results.legacyArchive.skippedDuplicates += 1;
+        } else {
+          await targetDb.legacyArchive.put(incoming);
+          results.legacyArchive.inserted += 1;
+        }
+      }
     });
   } catch (err) {
     if (isQuotaExceededError(err)) {
@@ -501,6 +578,8 @@ export async function importBackupData(
   return {
     ok: true,
     mode,
+    migratedFromVersion,
+    archivedDuringMigration,
     tables: results,
     totalInserted,
     totalUpdated,

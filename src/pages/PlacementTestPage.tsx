@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { INTERFACE_LANGUAGES, resolveLocalizedText, UI_COPY } from '../config/i18n';
 import { PLACEMENT_QUESTIONS } from '../data';
 import { useAppStore } from '../stores/useAppStore';
-import type { LearningDirection, LevelCode } from '../types';
+import type { LevelCode, UILanguage } from '../types';
 
 export const PlacementTestPage: React.FC = () => {
   const navigate = useAppStore((s) => s.navigate);
@@ -10,14 +11,16 @@ export const PlacementTestPage: React.FC = () => {
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
   const createOrUpdateProfile = useAppStore((s) => s.createOrUpdateProfile);
 
-  const [direction, setDirection] = useState<LearningDirection>(profile?.learningDirection ?? 'en-to-ar');
+  const uiLang: UILanguage = profile?.nativeLanguage ?? 'en';
+  const langMeta = INTERFACE_LANGUAGES[uiLang];
+  const copy = UI_COPY[uiLang];
+
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
 
-  const questions = PLACEMENT_QUESTIONS.filter((q) => q.direction === direction);
+  const questions = PLACEMENT_QUESTIONS;
   const current = questions[index];
-  const uiLang = direction === 'ar-to-en' ? 'ar' : 'en';
 
   const handlePick = (optId: string) => {
     const isCorrect = optId === current.correctOptionId;
@@ -35,13 +38,12 @@ export const PlacementTestPage: React.FC = () => {
 
   const applyRecommendation = async () => {
     if (profile?.onboardingCompleted) {
-      await createOrUpdateProfile({ currentLevel: recommendedLevel, learningDirection: direction });
+      await createOrUpdateProfile({ currentLevel: recommendedLevel });
       navigate('path');
     } else {
       await completeOnboarding({
-        name: uiLang === 'ar' ? 'متعلم' : 'Learner',
+        name: uiLang === 'ar' ? 'متعلم' : uiLang === 'fr' ? 'Apprenant' : uiLang === 'es' ? 'Estudiante' : 'Learner',
         nativeLanguage: uiLang,
-        learningDirection: direction,
         currentLevel: recommendedLevel,
         dailyGoalMinutes: 15,
         interests: ['everyday'],
@@ -49,8 +51,17 @@ export const PlacementTestPage: React.FC = () => {
     }
   };
 
+  const title =
+    uiLang === 'ar'
+      ? 'اختبار تحديد المستوى في العربية'
+      : uiLang === 'fr'
+        ? 'Test de niveau d’arabe'
+        : uiLang === 'es'
+          ? 'Prueba de nivel de árabe'
+          : 'Arabic Placement Check';
+
   return (
-    <div dir={uiLang === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[var(--canvas)] p-6 flex flex-col items-center">
+    <div dir={langMeta.dir} className="min-h-screen bg-[var(--canvas)] p-6 flex flex-col items-center">
       <div className="w-full max-w-xl">
         <button
           type="button"
@@ -58,30 +69,13 @@ export const PlacementTestPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-sm text-[var(--ink-secondary)] hover:text-[var(--ink)] mb-6 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-          <span>{uiLang === 'ar' ? 'رجوع' : 'Back'}</span>
+          <span>{copy.common.back}</span>
         </button>
 
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-7">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
-            <h1 className="font-display text-xl font-bold text-[var(--ink)]">
-              {uiLang === 'ar' ? 'اختبار تحديد المستوى الاختياري' : 'Optional Placement Check'}
-            </h1>
-            <div className="flex gap-1 p-1 rounded-lg bg-[var(--surface-subtle)]">
-              <button
-                type="button"
-                onClick={() => { setDirection('en-to-ar'); setIndex(0); setScore(0); setDone(false); }}
-                className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${direction === 'en-to-ar' ? 'bg-[var(--surface)] text-[var(--ink)]' : 'text-[var(--ink-muted)]'}`}
-              >
-                Arabic
-              </button>
-              <button
-                type="button"
-                onClick={() => { setDirection('ar-to-en'); setIndex(0); setScore(0); setDone(false); }}
-                className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${direction === 'ar-to-en' ? 'bg-[var(--surface)] text-[var(--ink)]' : 'text-[var(--ink-muted)]'}`}
-              >
-                English
-              </button>
-            </div>
+            <h1 className="font-display text-xl font-bold text-[var(--ink)]">{title}</h1>
+            <span className="text-xs font-medium text-[var(--ink-muted)]">{copy.targetLabel}</span>
           </div>
 
           {!done && current ? (
@@ -90,10 +84,10 @@ export const PlacementTestPage: React.FC = () => {
                 {index + 1} / {questions.length} · {current.level}
               </p>
               <h2 className="mt-2 text-lg font-semibold text-[var(--ink)]">
-                {uiLang === 'ar' ? current.prompt.ar : current.prompt.en}
+                {resolveLocalizedText(current.prompt, uiLang)}
               </h2>
               {current.stimulus && (
-                <p className="mt-3 px-4 py-2.5 rounded-lg bg-[var(--surface-warm)] text-lg font-medium text-[var(--ink)]">
+                <p dir="rtl" className="mt-3 px-4 py-2.5 rounded-lg bg-[var(--surface-warm)] font-arabic text-2xl font-medium text-[var(--ink)]">
                   {current.stimulus}
                 </p>
               )}
@@ -114,19 +108,29 @@ export const PlacementTestPage: React.FC = () => {
             <div className="mt-6 text-center space-y-4">
               <CheckCircle2 className="w-10 h-10 text-[var(--sage)] mx-auto" />
               <h2 className="font-display text-2xl font-bold text-[var(--ink)]">
-                {uiLang === 'ar' ? `المستوى المقترح: ${recommendedLevel}` : `Recommended level: ${recommendedLevel}`}
+                {uiLang === 'ar'
+                  ? `المستوى المقترح: ${recommendedLevel}`
+                  : uiLang === 'fr'
+                    ? `Niveau recommandé : ${recommendedLevel}`
+                    : uiLang === 'es'
+                      ? `Nivel recomendado: ${recommendedLevel}`
+                      : `Recommended level: ${recommendedLevel}`}
               </h2>
               <p className="text-sm text-[var(--ink-secondary)]">
                 {uiLang === 'ar'
                   ? `أجبت بشكل صحيح على ${score} من ${questions.length}. يمكنك البدء بهذا المستوى أو اختيار مستوى آخر دائماً.`
-                  : `You answered ${score} of ${questions.length} correctly. Start here or adjust your level anytime.`}
+                  : uiLang === 'fr'
+                    ? `Vous avez répondu correctement à ${score} sur ${questions.length}.`
+                    : uiLang === 'es'
+                      ? `Respondiste correctamente ${score} de ${questions.length}.`
+                      : `You answered ${score} of ${questions.length} correctly. Start here or adjust your level anytime.`}
               </p>
               <button
                 type="button"
                 onClick={applyRecommendation}
                 className="px-6 py-2.5 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold hover:bg-[var(--accent-hover)] cursor-pointer"
               >
-                {uiLang === 'ar' ? 'ابدأ بهذا المسار' : 'Start with this level'}
+                {copy.common.startLearning}
               </button>
             </div>
           )}

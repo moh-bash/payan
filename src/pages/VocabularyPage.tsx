@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Badge, Button, Card, Empty, Input, PageHead, Panel, Search as InsSearch, Seg } from '@insiyab/react';
 import { Bookmark, BookOpen, Plus, Search, Star, Trash2 } from 'lucide-react';
-import { getAllVocabForDirection } from '../data';
+import { UI_COPY } from '../config/i18n';
+import { CURRICULUM_VOCAB } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 
@@ -13,9 +14,9 @@ export const VocabularyPage: React.FC = () => {
   const deleteVocabularyWord = useAppStore((s) => s.deleteVocabularyWord);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
-  const ttsLang = direction === 'en-to-ar' ? 'ar-SA' : 'en-US';
+  const copy = UI_COPY[uiLang];
+  const ttsLang = 'ar-SA' as const;
 
   const [tab, setTab] = useState<'saved' | 'curriculum'>('saved');
   const [query, setQuery] = useState('');
@@ -27,27 +28,25 @@ export const VocabularyPage: React.FC = () => {
 
   const myWords = useMemo(
     () =>
-      savedVocab
-        .filter((v) => v.direction === direction)
-        .filter(
-          (v) =>
-            !query.trim() ||
-            v.word.toLowerCase().includes(query.toLowerCase()) ||
-            v.translation.toLowerCase().includes(query.toLowerCase())
-        ),
-    [savedVocab, direction, query]
+      savedVocab.filter(
+        (v) =>
+          !query.trim() ||
+          v.word.toLowerCase().includes(query.toLowerCase()) ||
+          v.translation.toLowerCase().includes(query.toLowerCase())
+      ),
+    [savedVocab, query]
   );
 
   const curriculumWords = useMemo(
     () =>
-      getAllVocabForDirection(direction).filter(
+      CURRICULUM_VOCAB.filter(
         (v) =>
           !query.trim() ||
           v.word.toLowerCase().includes(query.toLowerCase()) ||
           v.translation.toLowerCase().includes(query.toLowerCase()) ||
           v.topic.toLowerCase().includes(query.toLowerCase())
       ),
-    [direction, query]
+    [query]
   );
 
   const savedIds = useMemo(() => new Set(savedVocab.map((v) => v.id)), [savedVocab]);
@@ -56,10 +55,10 @@ export const VocabularyPage: React.FC = () => {
     e.preventDefault();
     if (!newWord.trim() || !newTranslation.trim()) return;
     await saveVocabularyWord({
-      id: `custom-${Date.now()}`,
+      id: `custom-ar-${Date.now()}`,
       word: newWord.trim(),
       translation: newTranslation.trim(),
-      direction,
+      targetLanguage: 'ar',
       pronunciation: newPron.trim(),
       partOfSpeech: 'custom',
       exampleSentence: newExample.trim(),
@@ -81,10 +80,10 @@ export const VocabularyPage: React.FC = () => {
       <PageHead
         eyebrow={
           isAr
-            ? `${myWords.length} كلمة محفوظة · ${curriculumWords.length} من المنهج`
-            : `${myWords.length} saved · ${curriculumWords.length} in curriculum`
+            ? `${myWords.length} كلمة عربية محفوظة · ${curriculumWords.length} من المنهج`
+            : `${myWords.length} saved Arabic words · ${curriculumWords.length} in curriculum`
         }
-        title={isAr ? 'بنك المفردات' : 'Vocabulary'}
+        title={copy.nav.vocabulary}
         actions={
           <Button type="button" variant="primary" size="sm" onClick={() => setShowAdd((v) => !v)}>
             <Plus className="w-4 h-4" />
@@ -94,41 +93,44 @@ export const VocabularyPage: React.FC = () => {
       />
 
       {showAdd && (
-        <Panel title={isAr ? 'إضافة كلمة جديدة' : 'Add a custom word'}>
+        <Panel title={isAr ? 'إضافة كلمة عربية جديدة' : 'Add a custom Arabic word'}>
           <form onSubmit={handleAdd} className="grid sm:grid-cols-2 gap-3.5">
             <Input
               type="text"
               required
-              dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'}
+              dir="rtl"
               value={newWord}
               onChange={(e) => setNewWord(e.target.value)}
-              placeholder={isAr ? 'الكلمة المستهدفة' : 'Target word (Arabic or English)'}
+              placeholder={isAr ? 'الكلمة العربية' : 'Arabic word (e.g. مَكْتَبَةٌ)'}
+              className="font-arabic"
             />
             <Input
               type="text"
               required
               value={newTranslation}
               onChange={(e) => setNewTranslation(e.target.value)}
-              placeholder={isAr ? 'المعنى' : 'Translation'}
+              placeholder={isAr ? 'المعنى' : 'Meaning'}
             />
             <Input
               type="text"
               value={newPron}
               onChange={(e) => setNewPron(e.target.value)}
-              placeholder={isAr ? 'النطق (اختياري)' : 'Pronunciation (optional)'}
+              placeholder={isAr ? 'النطق (اختياري)' : 'Transliteration (optional)'}
             />
             <Input
               type="text"
+              dir="rtl"
               value={newExample}
               onChange={(e) => setNewExample(e.target.value)}
-              placeholder={isAr ? 'جملة مثال (اختياري)' : 'Example sentence (optional)'}
+              placeholder={isAr ? 'جملة مثال (اختياري)' : 'Arabic example sentence (optional)'}
+              className="font-arabic"
             />
             <div className="sm:col-span-2 flex justify-end gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
-                {isAr ? 'إلغاء' : 'Cancel'}
+                {copy.common.cancel}
               </Button>
               <Button type="submit" variant="primary" size="sm">
-                {isAr ? 'حفظ الكلمة' : 'Save Word'}
+                {copy.common.save}
               </Button>
             </div>
           </form>
@@ -152,7 +154,7 @@ export const VocabularyPage: React.FC = () => {
             icon={<Search className="w-4 h-4" />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isAr ? 'ابحث في الكلمات…' : 'Search words…'}
+            placeholder={isAr ? 'ابحث في الكلمات…' : 'Search Arabic words…'}
           />
         </div>
       </div>
@@ -166,8 +168,8 @@ export const VocabularyPage: React.FC = () => {
               title={isAr ? 'لم تحفظ كلمات بعد' : 'No saved words yet'}
               hint={
                 isAr
-                  ? 'يمكنك حفظ كلمات من معجم المنهج أو الضغط على أي كلمة داخل الدروس.'
-                  : 'Add words from the Curriculum Lexicon or click any word inside lessons and reading passages.'
+                  ? 'يمكنك حفظ كلمات من معجم المنهج أو الضغط على أي كلمة عربية داخل الدروس.'
+                  : 'Add Arabic words from the Curriculum Lexicon or click any word inside lessons and reading passages.'
               }
             >
               <Button type="button" variant="primary" size="sm" onClick={() => setTab('curriculum')}>
@@ -181,7 +183,7 @@ export const VocabularyPage: React.FC = () => {
               <Card key={v.id} hoverable className="p-5 flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'} className={`text-xl font-bold text-[var(--ink)] ${direction === 'en-to-ar' ? 'font-arabic' : 'font-display'}`}>
+                    <span dir="rtl" className="text-xl font-bold text-[var(--ink)] font-arabic">
                       {v.word}
                     </span>
                     <div className="flex items-center gap-1">
@@ -207,8 +209,8 @@ export const VocabularyPage: React.FC = () => {
                     {v.ipa && <span className="text-[11px] font-mono-data text-[var(--ink-muted)]">{v.ipa}</span>}
                   </div>
                   {v.exampleSentence && (
-                    <p className="mt-2.5 text-xs text-[var(--ink-secondary)]">
-                      <span className={direction === 'en-to-ar' ? 'font-arabic text-sm' : ''}>{v.exampleSentence}</span>
+                    <p dir="rtl" className="mt-2.5 text-sm font-arabic text-[var(--ink-secondary)]">
+                      {v.exampleSentence}
                     </p>
                   )}
                 </div>
@@ -220,7 +222,7 @@ export const VocabularyPage: React.FC = () => {
                     onClick={() => deleteVocabularyWord(v.id)}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>{isAr ? 'حذف' : 'Remove'}</span>
+                    <span>{copy.common.delete}</span>
                   </Button>
                 </div>
               </Card>
@@ -235,7 +237,7 @@ export const VocabularyPage: React.FC = () => {
               <Card key={v.id} hoverable className="p-5 flex flex-col justify-between gap-3">
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <span dir={direction === 'en-to-ar' ? 'rtl' : 'ltr'} className={`text-xl font-bold text-[var(--ink)] ${direction === 'en-to-ar' ? 'font-arabic' : 'font-display'}`}>
+                    <span dir="rtl" className="text-xl font-bold text-[var(--ink)] font-arabic">
                       {v.word}
                     </span>
                     <AudioButton text={v.word} lang={ttsLang} />
@@ -246,8 +248,8 @@ export const VocabularyPage: React.FC = () => {
                     <Badge tone="mute">{v.topic}</Badge>
                     {v.pronunciation && <span className="text-[11px] text-[var(--ink-muted)] font-mono-data">{v.pronunciation}</span>}
                   </div>
-                  <p className="mt-2.5 text-xs text-[var(--ink-secondary)]">
-                    <span className={direction === 'en-to-ar' ? 'font-arabic text-sm' : ''}>{v.exampleSentence}</span>
+                  <p dir="rtl" className="mt-2.5 text-sm font-arabic text-[var(--ink-secondary)]">
+                    {v.exampleSentence}
                   </p>
                 </div>
                 <Button
@@ -259,7 +261,7 @@ export const VocabularyPage: React.FC = () => {
                   onClick={() => saveVocabularyWord(v)}
                 >
                   <Bookmark className="w-3.5 h-3.5" />
-                  <span>{isSaved ? (isAr ? 'محفوظة' : 'In your deck') : (isAr ? 'إضافة إلى المراجعة' : 'Add to review')}</span>
+                  <span>{isSaved ? copy.common.saved : copy.common.save}</span>
                 </Button>
               </Card>
             );

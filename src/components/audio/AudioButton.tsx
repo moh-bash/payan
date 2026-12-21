@@ -35,7 +35,7 @@ export const AudioButton: React.FC<AudioButtonProps> = ({
       setPlaying(false);
       return;
     }
-    const voiceName = lang.startsWith('ar') ? profile?.preferredTtsVoiceAr : profile?.preferredTtsVoiceEn;
+    const voiceName = lang.startsWith('ar') ? profile?.preferredTtsVoiceAr : undefined;
     const baseRate = profile?.ttsRate ?? 0.95;
     speakText({
       text,

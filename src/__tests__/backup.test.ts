@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BayanDatabase, clearAllLocalData, exportAllDataAsJson } from '../lib/database/db';
-import { importBackupData, previewBackupImport } from '../lib/database/backup';
+import { BACKUP_SCHEMA_VERSION, importBackupData, previewBackupImport } from '../lib/database/backup';
 
 let testDb: BayanDatabase;
 let counter = 0;
@@ -20,7 +20,7 @@ async function seedFullDatabase(target: BayanDatabase) {
     id: 'default',
     name: 'Amira',
     nativeLanguage: 'en',
-    learningDirection: 'en-to-ar',
+    targetLanguage: 'ar',
     currentLevel: 'A1',
     dailyGoalMinutes: 20,
     interests: ['reading'],
@@ -49,7 +49,7 @@ async function seedFullDatabase(target: BayanDatabase) {
     id: 'v-book',
     word: 'كِتَابٌ',
     translation: 'book',
-    direction: 'en-to-ar',
+    targetLanguage: 'ar',
     pronunciation: 'kitāb',
     partOfSpeech: 'noun',
     exampleSentence: 'هَذَا كِتَابٌ مُفِيدٌ.',
@@ -75,29 +75,29 @@ async function seedFullDatabase(target: BayanDatabase) {
   });
 
   await target.bookmarks.put({
-    id: 'reading:ar-r1',
+    id: 'reading:read-ar-1',
     kind: 'reading',
-    refId: 'ar-r1',
+    refId: 'read-ar-1',
     title: 'Morning Coffee',
     createdAt: '2026-12-18T08:00:00.000Z',
   });
 
   await target.readingHistory.put({
-    id: 'ar-r1',
+    id: 'read-ar-1',
     completed: true,
     score: 90,
     lastReadAt: '2026-12-18T08:30:00.000Z',
   });
 
   await target.listeningHistory.put({
-    id: 'ar-ls1',
+    id: 'lis-ar-1',
     completed: true,
     score: 80,
     lastListenedAt: '2026-12-18T09:30:00.000Z',
   });
 
   await target.conversationHistory.put({
-    id: 'ar-c1',
+    id: 'conv-ar-1',
     completed: true,
     mode: 'guided',
     lastPracticedAt: '2026-12-18T10:30:00.000Z',
@@ -107,16 +107,28 @@ async function seedFullDatabase(target: BayanDatabase) {
     id: 'ai-1',
     createdAt: '2026-12-19T14:00:00.000Z',
     kind: 'grammar',
-    direction: 'en-to-ar',
+    targetLanguage: 'ar',
     title: 'Nominal sentence basics',
     payload: { summary: 'A nominal sentence starts with a noun.' },
   });
+
+  await target.legacyArchive.put({
+    id: 'vocabulary:en-v-1',
+    kind: 'vocabulary',
+    originalId: 'en-v-1',
+    reason: 'english-learning-track-retired',
+    archivedAt: '2026-12-20T11:00:00.000Z',
+    payload: { id: 'en-v-1', word: 'hello', direction: 'ar-to-en' },
+  });
 }
 
-describe('Backup export, validation, preview, and atomic restore', () => {
-  it('exports and replaces all 9 tables completely', async () => {
+describe('Backup export, validation, preview, and atomic restore (v2 / 10 tables)', () => {
+  it('exports and replaces all 10 tables completely at schemaVersion 2', async () => {
     await seedFullDatabase(testDb);
     const json = await exportAllDataAsJson(testDb);
+    const parsed = JSON.parse(json);
+    expect(parsed.schemaVersion).toBe(BACKUP_SCHEMA_VERSION);
+    expect(parsed.schemaVersion).toBe(2);
 
     await clearAllLocalData(testDb);
     expect(await testDb.profile.count()).toBe(0);
@@ -124,17 +136,19 @@ describe('Backup export, validation, preview, and atomic restore', () => {
     expect(await testDb.listeningHistory.count()).toBe(0);
     expect(await testDb.conversationHistory.count()).toBe(0);
     expect(await testDb.aiContent.count()).toBe(0);
+    expect(await testDb.legacyArchive.count()).toBe(0);
 
     const preview = await previewBackupImport(json, testDb);
     expect(preview.ok).toBe(true);
     if (!preview.ok) return;
-    expect(preview.totalIncoming).toBe(9);
+    expect(preview.schemaVersion).toBe(2);
+    expect(preview.totalIncoming).toBe(10);
     expect(preview.totalDuplicates).toBe(0);
 
     const result = await importBackupData(json, 'replace', testDb);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.totalInserted).toBe(9);
+    expect(result.totalInserted).toBe(10);
     expect(result.totalSkippedDuplicates).toBe(0);
 
     expect(await testDb.profile.count()).toBe(1);
@@ -146,6 +160,7 @@ describe('Backup export, validation, preview, and atomic restore', () => {
     expect(await testDb.listeningHistory.count()).toBe(1);
     expect(await testDb.conversationHistory.count()).toBe(1);
     expect(await testDb.aiContent.count()).toBe(1);
+    expect(await testDb.legacyArchive.count()).toBe(1);
   });
 
   it('detects normalized Arabic vocabulary duplicates and activity log duplicates on merge', async () => {
@@ -157,7 +172,7 @@ describe('Backup export, validation, preview, and atomic restore', () => {
       id: 'v-book-dup',
       word: 'كتاب',
       translation: 'book',
-      direction: 'en-to-ar',
+      targetLanguage: 'ar',
       pronunciation: 'kitab',
       partOfSpeech: 'noun',
       exampleSentence: '',
@@ -175,16 +190,103 @@ describe('Backup export, validation, preview, and atomic restore', () => {
     if (!preview.ok) return;
     expect(preview.tables.vocabulary.duplicates).toBe(2);
     expect(preview.tables.activityLogs.duplicates).toBe(1);
+    expect(preview.tables.legacyArchive.duplicates).toBe(1);
 
     const merged = await importBackupData(JSON.stringify(exported), 'merge', testDb);
     expect(merged.ok).toBe(true);
     if (!merged.ok) return;
     expect(merged.tables.vocabulary.skippedDuplicates).toBe(2);
     expect(merged.tables.activityLogs.skippedDuplicates).toBe(1);
+    expect(merged.tables.legacyArchive.skippedDuplicates).toBe(1);
     expect((await testDb.vocabulary.toArray()).length).toBe(1);
     expect((await testDb.activityLogs.toArray()).length).toBe(1);
+    expect((await testDb.legacyArchive.toArray()).length).toBe(1);
     expect((await testDb.lessonProgress.get('ar-l1'))?.bestScore).toBe(95);
     expect((await testDb.profile.get('default'))?.xp).toBe(400);
+  });
+
+  it('migrates legacy v1 backups containing ar-to-en records without silent data loss', async () => {
+    const legacyV1Backup = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-15T12:00:00.000Z',
+      app: 'bayan-language-studio',
+      profile: [
+        {
+          id: 'default',
+          name: 'Tariq',
+          nativeLanguage: 'ar',
+          learningDirection: 'ar-to-en',
+          currentLevel: 'A2',
+          dailyGoalMinutes: 25,
+          interests: ['travel'],
+          onboardingCompleted: true,
+          xp: 500,
+          streakDays: 8,
+          longestStreak: 12,
+          lastActiveDate: '2026-12-15',
+          createdAt: '2026-11-01T10:00:00.000Z',
+          theme: 'dark',
+          showDiacritics: true,
+          showTransliteration: false,
+          preferredTtsVoiceAr: 'Majed',
+          preferredTtsVoiceEn: 'Samantha',
+          ttsRate: 0.9,
+        },
+      ],
+      lessonProgress: [
+        { lessonId: 'ar-l1', completed: true, bestScore: 90, attempts: 1, timeSpentSeconds: 300 },
+        { lessonId: 'en-l1', completed: true, bestScore: 88, attempts: 1, timeSpentSeconds: 240 },
+      ],
+      vocabulary: [
+        {
+          id: 'ar-v-1',
+          word: 'مَرْحَبًا',
+          translation: 'hello',
+          direction: 'en-to-ar',
+          pronunciation: 'marhaban',
+          partOfSpeech: 'interjection',
+          exampleSentence: 'مَرْحَبًا بِكَ',
+          exampleTranslation: 'Welcome',
+          level: 'A0',
+          topic: 'Greetings',
+        },
+        {
+          id: 'en-v-1',
+          word: 'breakfast',
+          translation: 'فطور',
+          direction: 'ar-to-en',
+          pronunciation: 'brekfast',
+          partOfSpeech: 'noun',
+          exampleSentence: 'I eat breakfast.',
+          exampleTranslation: 'أتناول الفطور.',
+          level: 'A1',
+          topic: 'Food',
+        },
+      ],
+      activityLogs: [],
+      bookmarks: [
+        { id: 'lesson:en-l1', kind: 'lesson', refId: 'en-l1', title: 'English Lesson 1', createdAt: '2026-12-10T00:00:00.000Z' },
+      ],
+      readingHistory: [
+        { id: 'read-en-1', completed: true, score: 80, lastReadAt: '2026-12-11T00:00:00.000Z' },
+      ],
+      listeningHistory: [
+        { id: 'lis-en-1', completed: true, score: 75, lastListenedAt: '2026-12-12T00:00:00.000Z' },
+      ],
+      conversationHistory: [
+        { id: 'conv-en-1', completed: true, mode: 'guided', lastPracticedAt: '2026-12-13T00:00:00.000Z' },
+      ],
+      aiContent: [
+        { id: 'ai-en-1', createdAt: '2026-12-14T00:00:00.000Z', kind: 'grammar', direction: 'ar-to-en', title: 'Past simple', payload: {} },
+      ],
+    };
+
+    const raw = JSON.stringify(legacyV1Backup);
+    const preview = await previewBackupImport(raw, testDb);
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    expect(preview.migratedFromVersion).toBe(1);
+    expect(preview.archivedDuringMigration).toBe(8); // profile-meta + en-l1 + en-v-1 + bookmark + read-en-1 + lis-en-1 + conv-en-1 + ai-en-1
   });
 
   it('rejects malformed or invalid backup payloads without altering existing data', async () => {
@@ -194,14 +296,14 @@ describe('Backup export, validation, preview, and atomic restore', () => {
     expect(badJson.ok).toBe(false);
 
     const wrongApp = await previewBackupImport(
-      JSON.stringify({ schemaVersion: 1, exportedAt: '2026-12-20T00:00:00Z', app: 'other-app' }),
+      JSON.stringify({ schemaVersion: 2, exportedAt: '2026-12-20T00:00:00Z', app: 'other-app' }),
       testDb
     );
     expect(wrongApp.ok).toBe(false);
 
     const invalidScore = await importBackupData(
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         exportedAt: '2026-12-20T00:00:00Z',
         app: 'bayan-language-studio',
         lessonProgress: [

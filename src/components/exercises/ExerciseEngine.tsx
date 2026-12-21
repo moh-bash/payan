@@ -104,7 +104,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
     }
     setListening(true);
     startSpeechRecognition({
-      lang: exercise.audioLang ?? 'en-US',
+      lang: exercise.audioLang ?? 'ar-SA',
       onResult: (heard) => {
         setTranscript(heard);
         finish(checkPronunciationTranscript(heard, exercise.targetText ?? ''));
@@ -136,9 +136,9 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({ exercise, uiLang, on
     setSpeechError(null);
   };
 
-  const promptText = uiLang === 'ar' ? exercise.prompt.ar : exercise.prompt.en;
-  const explanationText = uiLang === 'ar' ? exercise.explanation.ar : exercise.explanation.en;
-  const hintText = exercise.hint ? (uiLang === 'ar' ? exercise.hint.ar : exercise.hint.en) : null;
+  const promptText = exercise.prompt[uiLang] || exercise.prompt.en;
+  const explanationText = exercise.explanation[uiLang] || exercise.explanation.en;
+  const hintText = exercise.hint ? (exercise.hint[uiLang] || exercise.hint.en) : null;
 
   const isArabicText = (s: string) => /[\u0600-\u06FF]/.test(s);
 

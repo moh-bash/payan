@@ -1,7 +1,8 @@
 import React from 'react';
 import { Badge, Button, List, ListItem, PageHead, Panel, Pill, Progress } from '@insiyab/react';
 import { Bookmark, BookmarkCheck, CheckCircle2, Play } from 'lucide-react';
-import { getLessonById, getUnitsForDirection } from '../data';
+import { resolveLocalizedText, UI_COPY } from '../config/i18n';
+import { getArabicUnits, getLessonById } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { SceneIllustration } from '../components/illustrations/Illustrations';
 
@@ -13,22 +14,18 @@ export const LearningPathPage: React.FC = () => {
   const navigate = useAppStore((s) => s.navigate);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
-  const units = getUnitsForDirection(direction);
+  const copy = UI_COPY[uiLang];
+  const units = getArabicUnits();
 
   return (
     <div className="space-y-6">
       <PageHead
-        eyebrow={
-          direction === 'en-to-ar'
-            ? 'Arabic (MSA) Structured Curriculum'
-            : 'المنهج المنظم للغة الإنجليزية'
-        }
-        title={isAr ? 'المسار التعليمي' : 'Learning Path'}
+        eyebrow={copy.targetLabel}
+        title={copy.nav.path}
         actions={
           <Button type="button" variant="secondary" size="sm" onClick={() => navigate('placement')}>
-            {isAr ? 'إعادة اختبار تحديد المستوى' : 'Take Placement Check'}
+            {isAr ? 'إعادة اختبار تحديد المستوى' : uiLang === 'fr' ? 'Test de niveau' : uiLang === 'es' ? 'Prueba de nivel' : 'Take Placement Check'}
           </Button>
         }
       />
@@ -52,14 +49,14 @@ export const LearningPathPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2 mb-1">
                       <Badge tone="brand">{unit.level}</Badge>
                       <span className="text-xs font-medium text-[var(--ink-muted)]">
-                        {isAr ? unit.stageTitle.ar : unit.stageTitle.en}
+                        {resolveLocalizedText(unit.stageTitle, uiLang)}
                       </span>
                     </div>
                     <h2 className="font-display text-lg font-bold text-[var(--ink)]">
-                      {isAr ? unit.title.ar : unit.title.en}
+                      {resolveLocalizedText(unit.title, uiLang)}
                     </h2>
                     <p className="mt-0.5 text-sm font-normal text-[var(--ink-secondary)]">
-                      {isAr ? unit.description.ar : unit.description.en}
+                      {resolveLocalizedText(unit.description, uiLang)}
                     </p>
                   </div>
                 </div>
@@ -77,6 +74,7 @@ export const LearningPathPage: React.FC = () => {
                 {unitLessons.map((lesson) => {
                   const prog = lessonProgress[lesson.id];
                   const bookmarked = bookmarks.some((b) => b.id === `lesson:${lesson.id}`);
+                  const title = resolveLocalizedText(lesson.title, uiLang);
                   return (
                     <ListItem
                       key={lesson.id}
@@ -85,12 +83,12 @@ export const LearningPathPage: React.FC = () => {
                           <CheckCircle2 className="w-5 h-5 text-[var(--sage)] shrink-0" />
                         ) : undefined
                       }
-                      title={isAr ? lesson.title.ar : lesson.title.en}
+                      title={title}
                       desc={
                         <>
-                          <span className="block">{isAr ? lesson.subtitle.ar : lesson.subtitle.en}</span>
+                          <span className="block">{resolveLocalizedText(lesson.subtitle, uiLang)}</span>
                           <span className="block mt-0.5 tabular-nums text-[var(--ink-muted)]">
-                            {lesson.durationMinutes} {isAr ? 'دقيقة' : 'min'} · +{lesson.xpReward} XP
+                            {lesson.durationMinutes} {copy.common.minutes} · +{lesson.xpReward} {copy.common.xp}
                             {prog?.bestScore !== undefined ? ` · ${isAr ? 'أفضل نتيجة' : 'Best'}: ${prog.bestScore}%` : ''}
                           </span>
                         </>
@@ -102,7 +100,7 @@ export const LearningPathPage: React.FC = () => {
                             variant="ghost"
                             size="sm"
                             iconOnly
-                            onClick={() => toggleBookmark('lesson', lesson.id, isAr ? lesson.title.ar : lesson.title.en)}
+                            onClick={() => toggleBookmark('lesson', lesson.id, title)}
                             aria-label="Bookmark lesson"
                           >
                             {bookmarked ? (
@@ -121,8 +119,8 @@ export const LearningPathPage: React.FC = () => {
                             <Play className="w-3.5 h-3.5" />
                             <span>
                               {prog?.completed
-                                ? isAr ? 'مراجعة' : 'Review'
-                                : isAr ? 'ابدأ' : 'Start'}
+                                ? isAr ? 'مراجعة' : uiLang === 'fr' ? 'Revoir' : uiLang === 'es' ? 'Repasar' : 'Review'
+                                : isAr ? 'ابدأ' : uiLang === 'fr' ? 'Démarrer' : uiLang === 'es' ? 'Empezar' : 'Start'}
                             </span>
                           </Button>
                         </div>

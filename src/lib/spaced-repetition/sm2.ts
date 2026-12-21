@@ -1,4 +1,4 @@
-import type { VocabItem, VocabStatus } from '../../types';
+import type { UILanguage, VocabItem, VocabStatus } from '../../types';
 
 export type ReviewQuality = 1 | 2 | 3 | 4; // 1=Again, 2=Hard, 3=Good, 4=Easy
 
@@ -74,9 +74,12 @@ export function isWordDueForReview(item: VocabItem, now: Date = new Date()): boo
   return new Date(item.nextReviewDate).getTime() <= now.getTime();
 }
 
-export function formatIntervalLabel(intervalDays: number | undefined, lang: 'en' | 'ar'): string {
+export function formatIntervalLabel(intervalDays: number | undefined, lang: UILanguage): string {
   if (!intervalDays || intervalDays < 0.1) {
-    return lang === 'ar' ? 'اليوم' : 'Today';
+    if (lang === 'ar') return 'اليوم';
+    if (lang === 'fr') return "Aujourd'hui";
+    if (lang === 'es') return 'Hoy';
+    return 'Today';
   }
   if (intervalDays < 1) {
     const hrs = Math.max(1, Math.round(intervalDays * 24));
@@ -84,8 +87,12 @@ export function formatIntervalLabel(intervalDays: number | undefined, lang: 'en'
   }
   if (intervalDays < 30) {
     const d = Math.round(intervalDays);
-    return lang === 'ar' ? `${d} ي` : `${d}d`;
+    if (lang === 'ar') return `${d} ي`;
+    if (lang === 'fr') return `${d}j`;
+    return `${d}d`;
   }
   const m = Math.round(intervalDays / 30);
-  return lang === 'ar' ? `${m} ش` : `${m}mo`;
+  if (lang === 'ar') return `${m} ش`;
+  if (lang === 'fr') return `${m} mois`;
+  return `${m}mo`;
 }

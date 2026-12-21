@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Badge, Button, Card, PageHead, Panel, Pill } from '@insiyab/react';
 import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
-import { getListeningForDirection } from '../data';
+import { resolveLocalizedText, UI_COPY } from '../config/i18n';
+import { LISTENING_TRACKS } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 
@@ -11,13 +12,12 @@ export const ListeningCenterPage: React.FC = () => {
   const recordListeningCompletion = useAppStore((s) => s.recordListeningCompletion);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
-  const targetLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'ar' : 'en';
-  const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
+  const copy = UI_COPY[uiLang];
+  const ttsLang = 'ar-SA' as const;
 
   const activeListeningId = useAppStore((s) => s.activeListeningId);
-  const tracks = getListeningForDirection(direction);
+  const tracks = LISTENING_TRACKS;
   const [selectedId, setSelectedId] = useState<string>(activeListeningId || tracks[0]?.id || '');
   const [showTranscript, setShowTranscript] = useState(true);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -35,7 +35,7 @@ export const ListeningCenterPage: React.FC = () => {
       setAnswers({});
       setChecked(false);
     }
-  }, [activeListeningId, direction, selectedId, tracks]);
+  }, [activeListeningId, selectedId, tracks]);
 
   const track = tracks.find((t) => t.id === selectedId) ?? tracks[0];
   if (!track) return null;
@@ -45,15 +45,15 @@ export const ListeningCenterPage: React.FC = () => {
   const handleCheck = async () => {
     const right = track.questions.filter((q) => answers[q.id] === q.correctOptionId).length;
     const score = track.questions.length ? Math.round((right / track.questions.length) * 100) : 100;
-    await recordListeningCompletion(track.id, isAr ? track.title.ar : track.title.en, score);
+    await recordListeningCompletion(track.id, resolveLocalizedText(track.title, uiLang), score);
     setChecked(true);
   };
 
   return (
     <div className="space-y-6">
       <PageHead
-        eyebrow={isAr ? 'تدريب الاستماع بسرعة عادية وبطيئة عبر النطق الصوتي للمتصفح' : 'Dialogue and sentence audio with normal and slow speed controls'}
-        title={isAr ? 'مركز الاستماع' : 'Listening Center'}
+        eyebrow={isAr ? 'تدريب الاستماع العربي بسرعة عادية وبطيئة' : 'Arabic dialogue audio with normal and slow speed controls'}
+        title={copy.nav.listening}
       />
 
       <div className="grid lg:grid-cols-12 gap-6">
@@ -76,7 +76,7 @@ export const ListeningCenterPage: React.FC = () => {
                   {done && <Pill tone="ok">{isAr ? 'مكتمل' : 'Done'}</Pill>}
                 </div>
                 <h2 className="mt-1 text-sm font-semibold text-[var(--ink)]">
-                  {isAr ? t.title.ar : t.title.en}
+                  {resolveLocalizedText(t.title, uiLang)}
                 </h2>
               </Card>
             );
@@ -92,14 +92,14 @@ export const ListeningCenterPage: React.FC = () => {
                 <Badge tone="mute">{track.topic}</Badge>
               </div>
               <h2 className="font-display text-xl font-bold text-[var(--ink)]">
-                {isAr ? track.title.ar : track.title.en}
+                {resolveLocalizedText(track.title, uiLang)}
               </h2>
             </div>
           }
           actions={
             <div className="flex items-center gap-2 shrink-0">
-              <AudioButton text={fullText} lang={ttsLang} size="md" label={isAr ? 'تشغيل الكل' : 'Play all'} />
-              <AudioButton text={fullText} lang={ttsLang} slow size="md" label={isAr ? 'بطيء' : 'Slow'} />
+              <AudioButton text={fullText} lang={ttsLang} size="md" label={copy.common.listen} />
+              <AudioButton text={fullText} lang={ttsLang} slow size="md" label={copy.common.slow} />
             </div>
           }
         >
@@ -125,10 +125,7 @@ export const ListeningCenterPage: React.FC = () => {
                   <div key={i} className="py-3 flex items-center justify-between gap-4">
                     <div>
                       {line.speaker && <p className="text-[11px] font-medium text-[var(--ink-muted)]">{line.speaker}</p>}
-                      <p
-                        dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                        className={`text-base font-medium text-[var(--ink)] ${targetLang === 'ar' ? 'font-arabic text-lg' : ''}`}
-                      >
+                      <p dir="rtl" className="font-arabic text-lg font-medium text-[var(--ink)]">
                         {line.text}
                       </p>
                       <p className="text-xs text-[var(--ink-secondary)] mt-0.5">{line.translation}</p>
@@ -145,7 +142,7 @@ export const ListeningCenterPage: React.FC = () => {
               </h3>
               {track.questions.map((q) => (
                 <div key={q.id} className="space-y-2">
-                  <p className="text-sm text-[var(--ink)]">{isAr ? q.question.ar : q.question.en}</p>
+                  <p className="text-sm text-[var(--ink)]">{resolveLocalizedText(q.question, uiLang)}</p>
                   <div className="grid gap-2">
                     {q.options.map((opt) => {
                       const picked = answers[q.id] === opt.id;
@@ -172,7 +169,7 @@ export const ListeningCenterPage: React.FC = () => {
                       );
                     })}
                   </div>
-                  {checked && <p className="text-xs text-[var(--ink-secondary)]">{isAr ? q.explanation.ar : q.explanation.en}</p>}
+                  {checked && <p className="text-xs text-[var(--ink-secondary)]">{resolveLocalizedText(q.explanation, uiLang)}</p>}
                 </div>
               ))}
               {!checked ? (
@@ -182,7 +179,7 @@ export const ListeningCenterPage: React.FC = () => {
                   disabled={Object.keys(answers).length < track.questions.length}
                   onClick={handleCheck}
                 >
-                  {isAr ? 'تحقق من الإجابة' : 'Check Answer'}
+                  {copy.common.check}
                 </Button>
               ) : (
                 <Pill tone="ok">

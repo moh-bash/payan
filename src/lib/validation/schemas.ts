@@ -1,16 +1,38 @@
 import { z } from 'zod';
 
 const LevelCodeSchema = z.enum(['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
-const LearningDirectionSchema = z.enum(['en-to-ar', 'ar-to-en']);
-const UILanguageSchema = z.enum(['en', 'ar']);
+const LegacyLearningDirectionSchema = z.enum(['en-to-ar', 'ar-to-en']);
+const TargetLanguageSchema = z.literal('ar');
+const UILanguageSchema = z.enum(['en', 'fr', 'es', 'ar']);
 const ThemeModeSchema = z.enum(['light', 'dark']);
 const VocabStatusSchema = z.enum(['new', 'learning', 'reviewing', 'mastered']);
 
-export const UserProfileSchema = z.object({
+const LegacyArchiveKindSchema = z.enum([
+  'profile-meta',
+  'lessonProgress',
+  'vocabulary',
+  'bookmarks',
+  'readingHistory',
+  'listeningHistory',
+  'conversationHistory',
+  'aiContent',
+]);
+
+export const LegacyArchiveRecordSchema = z.object({
+  id: z.string().min(1),
+  kind: LegacyArchiveKindSchema,
+  originalId: z.string().min(1),
+  reason: z.literal('english-learning-track-retired'),
+  archivedAt: z.string().min(8),
+  payload: z.unknown(),
+});
+
+export const LegacyUserProfileV1Schema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(120),
   nativeLanguage: UILanguageSchema,
-  learningDirection: LearningDirectionSchema,
+  learningDirection: LegacyLearningDirectionSchema.optional(),
+  targetLanguage: TargetLanguageSchema.optional(),
   currentLevel: LevelCodeSchema,
   dailyGoalMinutes: z.number().int().min(1).max(360),
   interests: z.array(z.string()).default([]),
@@ -28,6 +50,27 @@ export const UserProfileSchema = z.object({
   ttsRate: z.number().min(0.4).max(2.0),
 });
 
+export const UserProfileSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  nativeLanguage: UILanguageSchema,
+  targetLanguage: TargetLanguageSchema.default('ar'),
+  currentLevel: LevelCodeSchema,
+  dailyGoalMinutes: z.number().int().min(1).max(360),
+  interests: z.array(z.string()).default([]),
+  onboardingCompleted: z.boolean(),
+  xp: z.number().int().min(0),
+  streakDays: z.number().int().min(0),
+  longestStreak: z.number().int().min(0),
+  lastActiveDate: z.string(),
+  createdAt: z.string(),
+  theme: ThemeModeSchema,
+  showDiacritics: z.boolean(),
+  showTransliteration: z.boolean(),
+  preferredTtsVoiceAr: z.string().optional(),
+  ttsRate: z.number().min(0.4).max(2.0),
+});
+
 export const LessonProgressSchema = z.object({
   lessonId: z.string().min(1),
   completed: z.boolean(),
@@ -41,7 +84,15 @@ export const VocabItemSchema = z.object({
   id: z.string().min(1),
   word: z.string().min(1),
   translation: z.string().min(1),
-  direction: LearningDirectionSchema,
+  translations: z
+    .object({
+      en: z.string().optional(),
+      fr: z.string().optional(),
+      es: z.string().optional(),
+    })
+    .optional(),
+  targetLanguage: TargetLanguageSchema.optional(),
+  direction: LegacyLearningDirectionSchema.optional(),
   pronunciation: z.string().default(''),
   ipa: z.string().optional(),
   partOfSpeech: z.string().default('word'),
@@ -108,14 +159,30 @@ export const GeneratedAIItemSchema = z.object({
   id: z.string().min(1),
   createdAt: z.string().min(8),
   kind: z.enum(['vocabulary', 'reading', 'grammar', 'writing']),
-  direction: LearningDirectionSchema,
+  targetLanguage: TargetLanguageSchema.optional(),
+  direction: LegacyLearningDirectionSchema.optional(),
   title: z.string().min(1),
   payload: z.unknown(),
   flaggedIssue: z.string().optional(),
 });
 
-export const ExportPayloadSchema = z.object({
-  schemaVersion: z.number().int().positive().max(1),
+export const ExportPayloadV1Schema = z.object({
+  schemaVersion: z.literal(1),
+  exportedAt: z.string().min(8),
+  app: z.literal('bayan-language-studio'),
+  profile: z.array(LegacyUserProfileV1Schema).default([]),
+  lessonProgress: z.array(LessonProgressSchema).default([]),
+  vocabulary: z.array(VocabItemSchema).default([]),
+  activityLogs: z.array(ActivityLogSchema).default([]),
+  bookmarks: z.array(BookmarkRecordSchema).default([]),
+  readingHistory: z.array(ReadingHistoryRecordSchema).default([]),
+  listeningHistory: z.array(ListeningHistoryRecordSchema).default([]),
+  conversationHistory: z.array(ConversationHistoryRecordSchema).default([]),
+  aiContent: z.array(GeneratedAIItemSchema).default([]),
+});
+
+export const ExportPayloadV2Schema = z.object({
+  schemaVersion: z.literal(2),
   exportedAt: z.string().min(8),
   app: z.literal('bayan-language-studio'),
   profile: z.array(UserProfileSchema).default([]),
@@ -127,9 +194,13 @@ export const ExportPayloadSchema = z.object({
   listeningHistory: z.array(ListeningHistoryRecordSchema).default([]),
   conversationHistory: z.array(ConversationHistoryRecordSchema).default([]),
   aiContent: z.array(GeneratedAIItemSchema).default([]),
+  legacyArchive: z.array(LegacyArchiveRecordSchema).default([]),
 });
 
-export type ExportPayload = z.infer<typeof ExportPayloadSchema>;
+export const ExportPayloadSchema = z.union([ExportPayloadV2Schema, ExportPayloadV1Schema]);
+
+export type ExportPayload = z.infer<typeof ExportPayloadV2Schema>;
+export type ExportPayloadV1 = z.infer<typeof ExportPayloadV1Schema>;
 
 export const AIVocabSetSchema = z.object({
   title: z.string().min(1),

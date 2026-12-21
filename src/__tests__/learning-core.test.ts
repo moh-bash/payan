@@ -20,7 +20,7 @@ const sampleWord: VocabItem = {
   id: 'w1',
   word: 'سَلَامٌ',
   translation: 'peace',
-  direction: 'en-to-ar',
+  targetLanguage: 'ar',
   pronunciation: 'salām',
   partOfSpeech: 'noun',
   exampleSentence: 'السَّلَامُ عَلَيْكُمْ',

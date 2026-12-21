@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Badge, Button, Card, Input, PageHead, Panel, Pill, Seg } from '@insiyab/react';
 import { CheckCircle2, RotateCcw, Send } from 'lucide-react';
-import { getConversationsForDirection } from '../data';
+import { resolveLocalizedText, UI_COPY } from '../config/i18n';
+import { CONVERSATION_SCENARIOS } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 import { SceneIllustration } from '../components/illustrations/Illustrations';
@@ -21,13 +22,12 @@ export const ConversationCenterPage: React.FC = () => {
   const recordConversationCompletion = useAppStore((s) => s.recordConversationCompletion);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
-  const targetLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'ar' : 'en';
-  const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
+  const copy = UI_COPY[uiLang];
+  const ttsLang = 'ar-SA' as const;
 
   const activeConversationId = useAppStore((s) => s.activeConversationId);
-  const scenarios = getConversationsForDirection(direction);
+  const scenarios = CONVERSATION_SCENARIOS;
   const [activeId, setActiveId] = useState(activeConversationId || scenarios[0]?.id || '');
   const [mode, setMode] = useState<'guided' | 'free'>('guided');
   const [turnIdx, setTurnIdx] = useState(0);
@@ -86,7 +86,7 @@ export const ConversationCenterPage: React.FC = () => {
           : []
       );
     }
-  }, [activeConversationId, direction, activeId, scenarios]);
+  }, [activeConversationId, activeId, scenarios]);
 
   if (!scenario) return null;
 
@@ -129,7 +129,7 @@ export const ConversationCenterPage: React.FC = () => {
     } else {
       setMessages((prev) => [...prev, learnerBubble]);
       setCompleted(true);
-      await recordConversationCompletion(scenario.id, isAr ? scenario.title.ar : scenario.title.en, mode);
+      await recordConversationCompletion(scenario.id, resolveLocalizedText(scenario.title, uiLang), mode);
     }
   };
 
@@ -138,8 +138,8 @@ export const ConversationCenterPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHead
-        eyebrow={isAr ? 'مواقف يومية تفاعلية في الوضع الموجّه أو الحر' : 'Structured role-play scenarios in guided or free mode'}
-        title={isAr ? 'مركز المحادثات' : 'Conversations'}
+        eyebrow={isAr ? 'مواقف يومية عربية في الوضع الموجّه أو الحر' : 'Structured Arabic role-play in guided or free mode'}
+        title={copy.nav.conversations}
         actions={
           <Seg
             label={isAr ? 'وضع المحادثة' : 'Conversation mode'}
@@ -174,7 +174,7 @@ export const ConversationCenterPage: React.FC = () => {
                     <span className="text-[11px] text-[var(--ink-muted)]">{sc.topic}</span>
                     {done && <Pill tone="ok">{isAr ? 'مكتمل' : 'Done'}</Pill>}
                   </div>
-                  <p className="text-sm font-semibold text-[var(--ink)] mt-0.5">{isAr ? sc.title.ar : sc.title.en}</p>
+                  <p className="text-sm font-semibold text-[var(--ink)] mt-0.5">{resolveLocalizedText(sc.title, uiLang)}</p>
                 </div>
               </Card>
             );
@@ -184,7 +184,7 @@ export const ConversationCenterPage: React.FC = () => {
             <div className="space-y-2.5">
               {scenario.usefulVocab.map((v, i) => (
                 <div key={i} className="text-xs flex items-baseline justify-between gap-2">
-                  <span className={targetLang === 'ar' ? 'font-arabic text-sm font-medium text-[var(--ink)]' : 'font-medium text-[var(--ink)]'}>
+                  <span dir="rtl" className="font-arabic text-sm font-medium text-[var(--ink)]">
                     {v.word}
                   </span>
                   <span className="text-[var(--ink-muted)]">{v.translation}</span>
@@ -194,17 +194,14 @@ export const ConversationCenterPage: React.FC = () => {
           </Panel>
         </div>
 
-        <Panel
-          className="lg:col-span-8 flex flex-col"
-          bare
-        >
+        <Panel className="lg:col-span-8 flex flex-col" bare>
           <div className="p-5 border-b border-[var(--border)] flex items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-lg font-bold text-[var(--ink)]">
-                {isAr ? scenario.title.ar : scenario.title.en}
+                {resolveLocalizedText(scenario.title, uiLang)}
               </h2>
               <p className="text-xs text-[var(--ink-secondary)] mt-0.5">
-                {isAr ? scenario.description.ar : scenario.description.en}
+                {resolveLocalizedText(scenario.description, uiLang)}
               </p>
             </div>
             <Button
@@ -236,10 +233,7 @@ export const ConversationCenterPage: React.FC = () => {
                     <span className="text-[11px] opacity-75">{m.speakerName}</span>
                     {m.sender === 'partner' && <AudioButton text={m.text} lang={ttsLang} />}
                   </div>
-                  <p
-                    dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                    className={`text-base font-medium ${targetLang === 'ar' ? 'font-arabic text-lg' : ''}`}
-                  >
+                  <p dir="rtl" className="font-arabic text-lg font-medium">
                     {m.text}
                   </p>
                   <p className="mt-1 text-xs opacity-80">{m.translation}</p>
@@ -281,12 +275,12 @@ export const ConversationCenterPage: React.FC = () => {
                         advanceAfterLearner(
                           r.text,
                           r.translation,
-                          isAr ? r.feedback.ar : r.feedback.en
+                          resolveLocalizedText(r.feedback, uiLang)
                         )
                       }
                       className="w-full text-start px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--sky)] hover:bg-[var(--sky-soft)] transition-colors cursor-pointer"
                     >
-                      <p dir={targetLang === 'ar' ? 'rtl' : 'ltr'} className={`text-sm font-semibold text-[var(--ink)] ${targetLang === 'ar' ? 'font-arabic text-base' : ''}`}>
+                      <p dir="rtl" className="font-arabic text-base font-semibold text-[var(--ink)]">
                         {r.text}
                       </p>
                       <p className="text-xs text-[var(--ink-muted)] mt-0.5">{r.translation}</p>
@@ -309,11 +303,11 @@ export const ConversationCenterPage: React.FC = () => {
                 >
                   <Input
                     type="text"
-                    dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
+                    dir="rtl"
                     value={freeInput}
                     onChange={(e) => setFreeInput(e.target.value)}
-                    placeholder={isAr ? 'اكتب ردك بحرية…' : 'Type your own reply…'}
-                    className="flex-1"
+                    placeholder={isAr ? 'اكتب ردك بالعربية…' : 'Type your Arabic reply…'}
+                    className="flex-1 font-arabic"
                   />
                   <Button type="submit" variant="primary">
                     <Send className="w-4 h-4" />

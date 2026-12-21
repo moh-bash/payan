@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button, PageHead, Panel } from '@insiyab/react';
 import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CheckCircle2, Eye, EyeOff, Minus, Plus } from 'lucide-react';
-import { getReadingsForDirection, getVocabById } from '../data';
+import { resolveLocalizedText, UI_COPY } from '../config/i18n';
+import { getVocabById, READING_PASSAGES } from '../data';
 import { useAppStore } from '../stores/useAppStore';
 import { AudioButton } from '../components/audio/AudioButton';
 import { EditorialImage } from '../components/illustrations/EditorialImage';
@@ -17,13 +18,13 @@ export const ReadingCenterPage: React.FC = () => {
   const pushToast = useAppStore((s) => s.pushToast);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
   const isAr = uiLang === 'ar';
-  const targetLang: 'ar' | 'en' = direction === 'en-to-ar' ? 'ar' : 'en';
-  const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
+  const copy = UI_COPY[uiLang];
+  const targetLang = 'ar' as const;
+  const ttsLang = 'ar-SA' as const;
 
   const activeReadingId = useAppStore((s) => s.activeReadingId);
-  const passages = useMemo(() => getReadingsForDirection(direction), [direction]);
+  const passages = READING_PASSAGES;
 
   const [selectedId, setSelectedId] = useState<string | null>(activeReadingId);
   const [topicFilter, setTopicFilter] = useState<string>('All');
@@ -97,17 +98,11 @@ export const ReadingCenterPage: React.FC = () => {
     const nextPassage = passages[(currentIdx + 1) % passages.length];
 
     const bodyTextClass =
-      targetLang === 'ar'
-        ? fontScale === 0
-          ? 'text-lg leading-loose text-[var(--ink)]'
-          : fontScale === 1
-            ? 'text-xl sm:text-2xl leading-[2.1] text-[var(--ink)]'
-            : 'text-2xl sm:text-3xl leading-[2.15] text-[var(--ink)]'
-        : fontScale === 0
-          ? 'text-base leading-relaxed text-[var(--ink)]'
-          : fontScale === 1
-            ? 'text-lg sm:text-xl leading-relaxed text-[var(--ink)]'
-            : 'text-xl sm:text-2xl leading-relaxed text-[var(--ink)]';
+      fontScale === 0
+        ? 'text-lg leading-loose text-[var(--ink)]'
+        : fontScale === 1
+          ? 'text-xl sm:text-2xl leading-[2.1] text-[var(--ink)]'
+          : 'text-2xl sm:text-3xl leading-[2.15] text-[var(--ink)]';
 
     return (
       <div className="max-w-3xl mx-auto space-y-5">
@@ -147,16 +142,14 @@ export const ReadingCenterPage: React.FC = () => {
               </button>
             </div>
 
-            {targetLang === 'ar' && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowTashkeel((v) => !v)}
-              >
-                {showTashkeel ? (isAr ? 'إخفاء التشكيل' : 'Hide marks') : (isAr ? 'إظهار التشكيل' : 'Diacritics')}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowTashkeel((v) => !v)}
+            >
+              {showTashkeel ? (isAr ? 'إخفاء التشكيل' : 'Hide marks') : copy.common.showDiacritics}
+            </Button>
             <Button
               type="button"
               variant="secondary"
@@ -164,7 +157,7 @@ export const ReadingCenterPage: React.FC = () => {
               onClick={() => setShowTranslations((v) => !v)}
             >
               {showTranslations ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>{isAr ? 'الترجمة' : 'Translation'}</span>
+              <span>{showTranslations ? copy.common.hideTranslation : copy.common.showTranslation}</span>
             </Button>
             <Button
               type="button"
@@ -192,12 +185,9 @@ export const ReadingCenterPage: React.FC = () => {
             />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-6 sm:p-8 text-white">
               <p className="text-xs text-white/85 tabular-nums">
-                {passage.level} · {passage.topic} · {passage.readingTimeMin} {isAr ? 'دقائق للقراءة' : 'min read'}
+                {passage.level} · {passage.topic} · {passage.readingTimeMin} {copy.common.minutes}
               </p>
-              <h1
-                dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                className={`mt-1.5 text-2xl sm:text-3xl font-bold leading-snug ${targetLang === 'ar' ? 'font-arabic-display' : 'font-display'}`}
-              >
+              <h1 dir="rtl" className="mt-1.5 text-2xl sm:text-3xl font-bold leading-snug font-arabic-display">
                 {passage.title}
               </h1>
               <p className="mt-1 text-sm text-white/90">{passage.titleTranslation}</p>
@@ -208,13 +198,11 @@ export const ReadingCenterPage: React.FC = () => {
             {/* Audio bar + reading hint */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
               <p className="text-xs text-[var(--ink-muted)]">
-                {isAr
-                  ? 'اضغط على أي كلمة لعرض معناها ونطقها وحفظها في مفرداتك.'
-                  : 'Click any word to inspect its meaning, pronunciation, and save it to your deck.'}
+                {copy.common.clickAnyWord}
               </p>
               <div className="flex items-center gap-2 shrink-0">
-                <AudioButton text={fullText} lang={ttsLang} label={isAr ? 'قراءة النص' : 'Read aloud'} />
-                <AudioButton text={fullText} lang={ttsLang} slow label={isAr ? 'بطيء' : 'Slow'} />
+                <AudioButton text={fullText} lang={ttsLang} label={copy.common.listen} />
+                <AudioButton text={fullText} lang={ttsLang} slow label={copy.common.slow} />
               </div>
             </div>
 
@@ -262,7 +250,7 @@ export const ReadingCenterPage: React.FC = () => {
                         onClick={() => saveVocabularyWord(v)}
                         className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--canvas)] hover:border-[var(--border-strong)] text-xs cursor-pointer transition-colors"
                       >
-                        <span className={targetLang === 'ar' ? 'font-arabic text-sm font-semibold text-[var(--ink)]' : 'font-semibold text-[var(--ink)]'}>
+                        <span className="font-arabic text-sm font-semibold text-[var(--ink)]">
                           {v.word}
                         </span>
                         <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
@@ -283,7 +271,7 @@ export const ReadingCenterPage: React.FC = () => {
                 {passage.questions.map((q) => (
                   <div key={q.id} className="space-y-2.5">
                     <p className="text-sm font-semibold text-[var(--ink)]">
-                      {isAr ? q.question.ar : q.question.en}
+                      {resolveLocalizedText(q.question, uiLang)}
                     </p>
                     <div className="grid gap-2">
                       {q.options.map((opt) => {
@@ -313,7 +301,7 @@ export const ReadingCenterPage: React.FC = () => {
                     </div>
                     {submitted && (
                       <p className="text-xs text-[var(--ink-secondary)]">
-                        {isAr ? q.explanation.ar : q.explanation.en}
+                        {resolveLocalizedText(q.explanation, uiLang)}
                       </p>
                     )}
                   </div>
@@ -327,7 +315,7 @@ export const ReadingCenterPage: React.FC = () => {
                       disabled={Object.keys(answers).length < passage.questions.length}
                       onClick={submitQuiz}
                     >
-                      {isAr ? 'تحقق من الإجابات' : 'Submit Answers'}
+                      {copy.common.check}
                     </Button>
                   ) : (
                     <>
@@ -362,10 +350,10 @@ export const ReadingCenterPage: React.FC = () => {
       <PageHead
         eyebrow={
           isAr
-            ? `${completedCount} من ${passages.length} نصوص مكتملة · ترجمة فورية لكل كلمة`
-            : `${completedCount} of ${passages.length} stories completed · Click any word for meaning`
+            ? `${completedCount} من ${passages.length} نصوص عربية مكتملة`
+            : `${completedCount} of ${passages.length} Arabic stories completed · Click any word for meaning`
         }
-        title={isAr ? 'مركز القراءة' : 'Reading Center'}
+        title={copy.nav.reading}
       />
 
       {/* Interactive Topic Filter Bar */}
@@ -417,7 +405,7 @@ export const ReadingCenterPage: React.FC = () => {
                   <span aria-hidden="true">·</span>
                   <span>{p.topic}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{p.readingTimeMin} {isAr ? 'د' : 'min'}</span>
+                  <span>{p.readingTimeMin} {copy.common.minutes}</span>
                   {hist?.completed && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -428,12 +416,7 @@ export const ReadingCenterPage: React.FC = () => {
                     </>
                   )}
                 </div>
-                <h2
-                  dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                  className={`mt-2.5 text-lg font-bold text-[var(--ink)] leading-snug ${
-                    targetLang === 'ar' ? 'font-arabic text-xl' : 'font-display'
-                  }`}
-                >
+                <h2 dir="rtl" className="mt-2.5 text-xl font-bold text-[var(--ink)] leading-snug font-arabic">
                   {p.title}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-secondary)] line-clamp-2">

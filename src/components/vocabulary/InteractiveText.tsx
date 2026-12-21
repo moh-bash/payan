@@ -84,10 +84,10 @@ export const InteractiveText: React.FC<InteractiveTextProps> = ({
   const handleSave = async () => {
     if (!selected) return;
     await saveVocabularyWord({
-      id: `user-${lang}-${normalizeForMatch(selected.cleanWord)}`,
+      id: `user-ar-${normalizeForMatch(selected.cleanWord)}`,
       word: selected.word,
       translation: selected.translation,
-      direction: lang === 'ar' ? 'en-to-ar' : 'ar-to-en',
+      targetLanguage: 'ar',
       pronunciation: selected.pronunciation || selected.cleanWord,
       ipa: selected.ipa,
       partOfSpeech: selected.partOfSpeech,

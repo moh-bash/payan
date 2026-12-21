@@ -1,0 +1,1272 @@
+BAYĀN — Arabic-Only Learning Platform Evolution
+
+Project Repository
+
+https://github.com/moh-bash/payan
+
+1. Your Role
+
+Act as a senior full-stack engineer, educational technology architect, Arabic language curriculum designer, UX/UI designer, and language-learning specialist.
+
+Your task is to evolve the existing Bayān application into a high-quality, Arabic-focused language-learning platform.
+
+This is an existing project. You must inspect the current repository, understand its architecture, preserve working functionality, and improve it incrementally.
+
+Do not rebuild the application from scratch.
+
+Your main objective is to transform Bayān into a serious educational platform that helps non-native Arabic speakers learn Arabic from absolute beginner level to advanced proficiency.
+
+---
+
+2. Fundamental Product Direction
+
+Arabic is now the only target language
+
+Completely remove the English-learning track.
+
+This means:
+
+- Remove English as a target learning language.
+- Remove English learning curricula, lessons, exercises, vocabulary paths, and learning progress.
+- Remove English placement tests and English-specific learning experiences.
+- Remove learning-direction switching between Arabic and English.
+- Remove English-learning-specific navigation and dashboard elements.
+- Remove outdated English-learning onboarding options.
+
+Do not simply hide the English-learning interface. Clean up the underlying product architecture and remove obsolete learning functionality safely.
+
+Important distinction:
+
+English may remain an optional interface language if it is already supported and useful. However, it must never appear as a language the user can study.
+
+The only language being taught is Arabic.
+
+Future multilingual support
+
+Bayān must be architected to support different native languages in the future.
+
+Initial supported learner interface languages:
+
+- English
+- French
+- Spanish
+
+The Arabic curriculum remains the same core curriculum.
+
+The learner's native language determines:
+
+- Interface translations.
+- Lesson explanations.
+- Vocabulary translations.
+- Grammar explanations.
+- Instructions.
+- Exercise feedback.
+- AI tutor responses.
+- Learning recommendations.
+
+For example:
+
+A French-speaking learner studies Arabic using French explanations.
+
+A Spanish-speaking learner studies Arabic using Spanish explanations.
+
+An English-speaking learner studies Arabic using English explanations.
+
+Do not duplicate the Arabic curriculum for each native language. Use a shared Arabic curriculum with multilingual translations and explanations.
+
+Design this architecture now, even if French and Spanish content is introduced gradually.
+
+---
+
+3. Preserve the Existing Technology Stack
+
+Inspect package.json and the actual source code before changing anything.
+
+Preserve the existing technologies wherever practical, including:
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Zustand
+- Dexie / IndexedDB
+- Framer Motion
+- Lucide
+- Zod
+- Existing Express server and Gemini integration
+- Existing PWA implementation
+
+Do not migrate to Next.js without a clearly documented technical reason.
+
+Do not introduce unnecessary dependencies.
+
+Keep the application local-first, responsive, and usable without an AI API key.
+
+Continue using IndexedDB for learning data and local persistence.
+
+---
+
+4. Curriculum Architecture: The Highest Priority
+
+Build a structured Arabic curriculum based on CEFR proficiency levels, adapted specifically to Arabic as a foreign language.
+
+Support these levels:
+
+- Pre-A1 / A0
+- A1
+- A2
+- B1
+- B2
+- C1
+- C2
+
+Do not treat the levels as simple labels.
+
+Each level must contain clearly defined learning objectives, competencies, units, lessons, vocabulary, grammar, activities, and assessments.
+
+Required curriculum structure
+
+Level → Unit → Lesson → Section → Activity → Assessment
+
+Each lesson should contain:
+
+- Unique ID.
+- Arabic title.
+- Translated title.
+- Target proficiency level.
+- Unit ID.
+- Learning objectives.
+- Prerequisites.
+- Estimated duration.
+- Required vocabulary.
+- Grammar concepts.
+- Reading activities.
+- Listening activities.
+- Pronunciation activities.
+- Interactive exercises.
+- Practical application.
+- Completion criteria.
+- Assessment criteria.
+
+Arabic curriculum progression
+
+Pre-A1 / A0: Absolute Beginner
+
+Start from zero.
+
+Topics:
+
+1. Introduction to Arabic.
+2. Arabic writing direction.
+3. Arabic alphabet.
+4. Letter shapes and positions.
+5. Similar-looking letters.
+6. Arabic pronunciation and articulation points.
+7. Short vowels: Fatha, Kasra, Damma.
+8. Long vowels.
+9. Sukoon.
+10. Shadda.
+11. Tanween.
+12. Connecting letters.
+13. Reading syllables.
+14. Reading simple words.
+15. First vocabulary.
+16. Basic greetings and expressions.
+17. Simple sentence construction.
+
+The learner should gradually progress from recognizing letters to reading meaningful words and simple sentences.
+
+A1: Beginner
+
+Topics:
+
+- Greetings and introductions.
+- Personal information.
+- Pronouns.
+- Gender and number.
+- Demonstrative pronouns.
+- Basic nominal sentences.
+- Family.
+- Numbers.
+- Colors.
+- Food and drinks.
+- Everyday objects.
+- Places.
+- Days and time.
+- Basic questions.
+- Basic prepositions.
+- Simple conversations.
+
+Expected outcome:
+
+The learner can introduce themselves, understand familiar expressions, ask basic questions, and communicate in simple everyday situations.
+
+A2: Elementary
+
+Topics:
+
+- Daily routines.
+- Past and present verbs.
+- Basic future expressions.
+- Negation.
+- Questions.
+- Possession.
+- Adjectives and agreement.
+- Idafa constructions.
+- Prepositions.
+- Shopping.
+- Travel.
+- Directions.
+- Restaurants.
+- Health and everyday needs.
+- Describing experiences.
+- Short paragraphs and conversations.
+
+B1: Intermediate
+
+Topics:
+
+- More complex sentence structures.
+- Verb forms and conjugation.
+- Connecting ideas.
+- Expressing opinions.
+- Narrating experiences.
+- Describing events.
+- Reading longer texts.
+- Writing paragraphs.
+- Everyday discussions.
+- Understanding spoken Arabic.
+- Practical communication.
+
+B2: Upper Intermediate
+
+Topics:
+
+- Advanced grammar.
+- Complex reading.
+- Argumentation.
+- Expressing detailed opinions.
+- Formal and informal language.
+- Structured writing.
+- Longer listening materials.
+- Discussions and debates.
+- Understanding context and meaning.
+
+C1 and C2: Advanced
+
+Topics:
+
+- Advanced syntax.
+- Advanced morphology.
+- Stylistic differences.
+- Academic Arabic.
+- Professional Arabic.
+- Advanced writing.
+- Literary reading.
+- Idiomatic expressions.
+- Nuanced communication.
+- Advanced comprehension.
+
+Do not generate fake or superficial curriculum content simply to populate all levels.
+
+If a level is not ready, mark it as planned or in development.
+
+Educational accuracy is more important than displaying a large number of lessons.
+
+Curriculum quality requirements
+
+Each level must have measurable learning outcomes.
+
+For example, A1 learners should be able to:
+
+- Introduce themselves.
+- Ask and answer basic questions.
+- Understand simple spoken expressions.
+- Read familiar words and sentences.
+- Use basic vocabulary in context.
+- Write simple sentences.
+
+Create a curriculum validation system that checks:
+
+- Duplicate IDs.
+- Missing translations.
+- Missing objectives.
+- Broken lesson references.
+- Missing prerequisites.
+- Invalid vocabulary references.
+- Missing exercises.
+- Incorrect level assignments.
+
+Add automated tests for curriculum consistency.
+
+---
+
+5. Lesson Experience Redesign
+
+Create a consistent educational structure for every lesson.
+
+Every lesson should follow this sequence:
+
+1. Warm-up: Review previously learned material.
+2. Learn: Introduce the new concept.
+3. Explore: Explore examples, vocabulary, images, and pronunciation.
+4. Practice: Complete interactive exercises.
+5. Use it: Apply the new knowledge in a practical situation.
+6. Review: Evaluate understanding and explain mistakes.
+
+Lesson interface requirements
+
+- Clear lesson title and objectives.
+- Visible progress indicator.
+- Estimated completion time.
+- Comfortable Arabic typography.
+- Proper RTL layout.
+- Audio controls.
+- Image-supported vocabulary.
+- Interactive examples.
+- Translation visibility controls.
+- Clear exercise feedback.
+- Explanation of incorrect answers.
+- Automatic progress saving.
+- Resume lesson from the last completed step.
+
+Save:
+
+- Current lesson.
+- Current section.
+- Current exercise.
+- Answers already submitted.
+- Correct and incorrect attempts.
+- Time spent.
+- Lesson completion status.
+
+Do not reset lesson progress when the learner leaves and returns.
+
+---
+
+6. Vocabulary System With Images and Audio
+
+This is one of the most important new features.
+
+Every vocabulary item should be a complete learning object.
+
+Vocabulary data model
+
+Each word should support:
+
+- Unique ID.
+- Arabic word with correct diacritics.
+- Arabic normalized form for matching.
+- Transliteration.
+- Translation in English.
+- Translation in French.
+- Translation in Spanish.
+- Part of speech.
+- Singular form.
+- Plural form where applicable.
+- Root where applicable.
+- Example sentences.
+- Difficulty level.
+- Topic or category.
+- Image metadata.
+- Audio metadata.
+- Pronunciation notes.
+- Related words.
+- Learning status.
+- Review schedule.
+
+Translations must be language-specific and must not be mixed into the Arabic curriculum itself.
+
+Vocabulary images
+
+Automatically search for a suitable image for each vocabulary word.
+
+Recommended sources:
+
+Primary source: Openverse
+
+Website: https://openverse.org/
+
+Documentation: https://docs.openverse.org/
+
+Use Openverse to search for openly licensed images.
+
+Requirements:
+
+- Search using the Arabic word and relevant English search terms.
+- Support image search by vocabulary category.
+- Filter inappropriate or irrelevant results.
+- Prefer clear, recognizable images.
+- Verify the license metadata for every selected image.
+- Store the creator, source URL, license name, license URL, and attribution text.
+- Display attribution when required.
+- Provide an alternative image if the selected result is unavailable.
+
+Do not assume that all Openverse results have identical licenses. Verify each item's license.
+
+Optional source: Unsplash
+
+Website: https://unsplash.com/
+
+API documentation: https://unsplash.com/documentation
+
+Use the official API only.
+
+Follow its requirements, including:
+
+- Proper photographer attribution.
+- Required links.
+- Hotlinking returned image URLs.
+- API usage rules.
+
+Optional source: Pexels
+
+Website: https://www.pexels.com/
+
+API documentation: https://www.pexels.com/api/documentation/
+
+Support Pexels as an optional provider, but do not make the entire feature depend on it.
+
+Its API key availability may change, so make the image provider configurable.
+
+Image search architecture
+
+Build a reusable image provider architecture.
+
+Suggested abstraction:
+
+ImageProvider:
+
+- searchImages(query, options)
+- getImageDetails(id)
+- validateImageMetadata(result)
+
+Potential providers:
+
+- OpenverseProvider
+- UnsplashProvider
+- PexelsProvider
+
+Do not place API keys in client-side source code.
+
+Route authenticated or secret-bearing API requests through the existing server where appropriate.
+
+Because Bayān is local-first, cache image metadata and thumbnails where technically and legally permitted.
+
+Do not download and redistribute images unless the provider's license and API terms explicitly allow it.
+
+Image user experience
+
+Each vocabulary card should display:
+
+- A meaningful image.
+- Arabic word.
+- Translation.
+- Transliteration.
+- Audio button.
+- Favorite button.
+- Add to review button.
+
+Add a fallback image state.
+
+Add an option to replace an incorrect image manually.
+
+For ambiguous words, search using the meaning and example context rather than the Arabic word alone.
+
+For example, distinguish between a word referring to an animal, an object, or an abstract concept.
+
+Images should reinforce understanding, not decorate the interface.
+
+---
+
+7. Arabic Audio and Pronunciation System
+
+Every vocabulary word should have an audio playback option.
+
+Every example sentence should also support audio.
+
+Audio features
+
+Implement:
+
+- Listen to the Arabic word.
+- Listen to the full sentence.
+- Replay audio.
+- Adjustable playback speed.
+- Normal speed.
+- Slow speed.
+- Play/pause controls.
+- Audio loading and error states.
+- Pronunciation practice.
+- Audio support in vocabulary cards.
+- Audio support in lessons.
+- Audio support in interactive reading.
+
+Text-to-Speech architecture
+
+Implement multiple audio sources.
+
+First: Browser Speech Synthesis
+
+Use the Web Speech API where available.
+
+Use Arabic language configuration:
+
+ar-SA
+
+Allow the application to inspect available Arabic voices.
+
+Do not assume every device has an Arabic voice installed.
+
+If no suitable voice exists, explain that clearly and provide another available audio option.
+
+Second: Optional TTS provider
+
+Create a provider abstraction for future integrations with external text-to-speech services.
+
+Possible providers may include Google Cloud Text-to-Speech, Azure Speech, or other Arabic-capable TTS providers.
+
+Do not force users to configure a paid provider.
+
+The application must remain usable with browser speech synthesis or curated audio assets.
+
+Third: Cached audio
+
+Support saved audio files for important vocabulary and lesson examples.
+
+Store metadata and cached audio using IndexedDB where appropriate.
+
+Avoid repeatedly generating the same audio.
+
+Use a cache key based on:
+
+- Arabic text.
+- Voice.
+- Language.
+- Speed.
+- Provider.
+- Audio configuration.
+
+AI-generated vocabulary audio
+
+When the AI tutor generates new vocabulary, the result must support audio playback immediately.
+
+Workflow:
+
+1. AI generates the Arabic word.
+2. Validate its spelling and diacritics.
+3. Generate or retrieve its translation.
+4. Generate an example sentence.
+5. Generate or retrieve pronunciation audio.
+6. Search for a relevant image.
+7. Display the complete vocabulary card.
+8. Allow the learner to save it.
+
+Do not make image search or audio generation mandatory for saving vocabulary.
+
+If an external service is unavailable, the word must still be usable and savable.
+
+---
+
+8. Arabic Word Explorer
+
+Create a dedicated Arabic linguistic exploration experience.
+
+When the learner selects an Arabic word, show a detailed word panel.
+
+Example:
+
+Word: مَكْتَبَةٌ
+
+Information:
+
+- Meaning: Library.
+- Transliteration: Maktabah.
+- Part of speech: Noun.
+- Root: ك ت ب.
+- Plural: مَكْتَبَاتٌ.
+- Related verb: كَتَبَ.
+- Example: أَقْرَأُ كِتَابًا فِي الْمَكْتَبَةِ.
+- Translation: I read a book in the library.
+- Audio playback.
+- Save vocabulary.
+- Related vocabulary.
+
+Only display linguistic information that has been validated.
+
+Do not invent roots, plural forms, or grammatical classifications.
+
+If a word has multiple meanings, show the meaning appropriate to its sentence context.
+
+Support Arabic diacritics and accurate tokenization.
+
+---
+
+9. Arabic Alphabet Lab
+
+Create a dedicated interactive module for absolute beginners.
+
+Features:
+
+- Full Arabic alphabet.
+- Letter names.
+- Pronunciation.
+- Articulation points.
+- Isolated letter shape.
+- Initial letter shape.
+- Medial letter shape.
+- Final letter shape.
+- Short vowels.
+- Long vowels.
+- Sukoon.
+- Shadda.
+- Tanween.
+- Similar-letter comparisons.
+- Letter recognition exercises.
+- Listening exercises.
+- Reading syllables.
+- Reading complete words.
+
+Use large, readable Arabic typography.
+
+Include visual diagrams and illustrations where useful.
+
+Add audio playback for every letter and pronunciation example.
+
+The learner should be able to practice one letter at a time.
+
+---
+
+10. Arabic Grammar Journey
+
+Create a structured grammar-learning experience.
+
+Do not present grammar as a collection of disconnected theoretical articles.
+
+Build a progression from simple to advanced concepts.
+
+For every grammar topic include:
+
+- Simple explanation.
+- Explanation in the learner's native language.
+- Arabic examples with correct diacritics.
+- Translation.
+- Audio examples.
+- Visual grammar representation where useful.
+- Common mistakes.
+- Practice exercises.
+- Practical usage.
+- Review questions.
+
+Cover topics including:
+
+- Pronouns.
+- Gender.
+- Singular, dual, and plural.
+- Nominal sentences.
+- Verbal sentences.
+- Nouns and verbs.
+- Adjectives.
+- Idafa.
+- Prepositions.
+- Past and present verbs.
+- Future expressions.
+- Negation.
+- Questions.
+- Verb conjugation.
+- Sentence structure.
+- Advanced syntax and morphology.
+
+Only introduce advanced grammatical terminology when it helps the learner.
+
+---
+
+11. Smart Learning Engine
+
+Build a learning engine that adapts to the learner's actual performance.
+
+Do not recommend lessons only by finding the first incomplete lesson.
+
+The learning engine should consider:
+
+- Current proficiency level.
+- Completed prerequisites.
+- Lesson assessment results.
+- Vocabulary mastery.
+- Recent mistakes.
+- Review schedule.
+- Skills that need improvement.
+
+Track the following skills separately:
+
+- Reading.
+- Listening.
+- Vocabulary.
+- Grammar.
+- Pronunciation.
+- Writing.
+- Communication.
+
+Implement spaced repetition for vocabulary.
+
+Continue using the existing SM-2 implementation if it is correct and appropriate.
+
+A learner should not be considered proficient in a word simply because they opened its card.
+
+Measure performance through recall and contextual usage.
+
+Build a Mistake Notebook containing:
+
+- Incorrect answers.
+- Repeated mistakes.
+- Relevant lessons.
+- Correct explanations.
+- Recommended practice.
+
+Create personalized review sessions based on actual learning weaknesses.
+
+---
+
+12. Placement and Assessment System
+
+Improve the current placement test.
+
+The current small fixed-question test is insufficient for reliable level estimation.
+
+Create an adaptive assessment system.
+
+Assess:
+
+- Vocabulary.
+- Grammar.
+- Reading comprehension.
+- Listening comprehension.
+- Sentence construction.
+- Writing where appropriate.
+
+For absolute beginners, include alphabet recognition and sound discrimination.
+
+The assessment should:
+
+- Adapt question difficulty.
+- Avoid repeating identical questions.
+- Track performance by skill.
+- Identify weaknesses.
+- Recommend a starting level.
+- Explain the recommendation.
+- Allow manual level selection.
+
+Do not claim an exact CEFR level based on insufficient evidence.
+
+Clearly distinguish between an estimated starting level and a formally certified language proficiency result.
+
+Add periodic assessments as the learner progresses.
+
+---
+
+13. Interactive Reading Center
+
+Build a reading experience with content arranged by proficiency level.
+
+Every reading passage should include:
+
+- Arabic text.
+- Correct diacritics when appropriate.
+- Translation in the selected interface language.
+- Audio.
+- Adjustable playback speed.
+- Vocabulary highlighting.
+- Interactive word selection.
+- Reading comprehension questions.
+- Save and bookmark functionality.
+- Completion tracking.
+
+When the learner clicks a word, show its contextual meaning, pronunciation, grammatical information, and option to save it.
+
+Introduce reading difficulty gradually.
+
+---
+
+14. Pronunciation Lab
+
+Create a dedicated pronunciation-learning module.
+
+Features:
+
+- Listen to the correct Arabic pronunciation.
+- Record the learner's voice.
+- Replay their recording.
+- Compare their recording with the reference audio.
+- Practice individual sounds.
+- Practice words and sentences.
+- Identify difficult Arabic sounds.
+
+Prioritize difficult sounds for non-native Arabic learners, such as:
+
+- ع
+- ح
+- خ
+- غ
+- ق
+- ص
+- ض
+- ط
+- ظ
+- ث
+- ذ
+
+If speech recognition is used, do not claim that speech-to-text accuracy is equivalent to pronunciation accuracy.
+
+Clearly distinguish speech recognition from phonetic assessment.
+
+Make advanced pronunciation evaluation optional.
+
+---
+
+15. AI Arabic Tutor
+
+Improve the existing Gemini integration.
+
+The AI tutor should understand:
+
+- The learner's native language.
+- The learner's Arabic proficiency level.
+- Completed lessons.
+- Current vocabulary.
+- Previous mistakes.
+- Learning goals.
+
+It should be able to:
+
+- Explain Arabic grammar.
+- Explain vocabulary.
+- Generate contextual examples.
+- Generate level-appropriate exercises.
+- Create short reading passages.
+- Conduct guided conversations.
+- Correct writing.
+- Explain pronunciation challenges.
+- Recommend the next learning activity.
+
+AI content validation
+
+AI-generated educational content must follow structured schemas.
+
+Validate:
+
+- Arabic spelling.
+- Diacritics where required.
+- Translation.
+- Difficulty level.
+- Grammar explanations.
+- Exercise answer keys.
+- Vocabulary metadata.
+
+Do not save malformed or incomplete AI-generated content automatically.
+
+Allow the learner to report incorrect explanations or translations.
+
+Keep AI optional.
+
+All essential learning functionality must work without an AI key.
+
+Protect the Gemini server endpoint with appropriate:
+
+- Rate limiting.
+- Request validation.
+- Input size limits.
+- Error handling.
+- Abuse prevention.
+- Usage limits.
+
+Do not expose server secrets to the client.
+
+---
+
+16. Writing Studio
+
+Create a writing practice module.
+
+Learners should be able to:
+
+- Write Arabic letters.
+- Write words.
+- Construct sentences.
+- Write short paragraphs.
+- Answer writing prompts.
+
+Provide:
+
+- Spelling feedback.
+- Grammar feedback.
+- Word order feedback.
+- Suggested corrections.
+- Explanation in the native language.
+- Improved example.
+- Save writing history.
+
+AI corrections should distinguish between actual grammatical errors and optional stylistic improvements.
+
+---
+
+17. Daily Learning Experience
+
+Improve the dashboard around the learner's next meaningful action.
+
+Show:
+
+- Continue learning.
+- Today's learning goal.
+- Current proficiency level.
+- Current learning unit.
+- Vocabulary requiring review.
+- Recent mistakes.
+- Skill progress.
+- Recommended next activity.
+- Learning streak.
+- Recent achievements.
+
+Add:
+
+- Daily challenges.
+- Weekly goals.
+- Learning calendar.
+- Vocabulary review sessions.
+- Progress insights.
+- Learning journal.
+
+Do not make XP and streaks the primary measure of success.
+
+Actual learning progress must remain the main objective.
+
+---
+
+18. UI/UX and Visual Design
+
+Preserve the existing Bayān identity while improving the overall visual experience.
+
+Design direction:
+
+- Premium educational experience.
+- Calm and welcoming.
+- Modern typography.
+- Clear visual hierarchy.
+- Consistent spacing.
+- Meaningful illustrations.
+- Beautiful vocabulary cards.
+- Excellent Arabic typography.
+- Proper RTL support.
+- Responsive mobile experience.
+- Light and dark themes.
+
+Improve:
+
+- Dashboard.
+- Onboarding.
+- Lesson viewer.
+- Vocabulary cards.
+- Reading center.
+- Listening center.
+- AI tutor.
+- Settings.
+- Navigation.
+- Empty states.
+- Loading states.
+- Error states.
+
+Avoid overcrowded dashboards.
+
+Avoid excessive gradients and unnecessary animations.
+
+Use animation to improve feedback and transitions, not to distract the learner.
+
+All interactive elements must work.
+
+Do not leave decorative buttons without functionality.
+
+---
+
+19. Multilingual Architecture for Future French and Spanish Support
+
+Build a clean internationalization architecture.
+
+Use language identifiers:
+
+- ar: Arabic.
+- en: English interface.
+- fr: French interface.
+- es: Spanish interface.
+
+Arabic is always the target learning language.
+
+The native interface language must be independent from the target language.
+
+Use translation dictionaries or structured localization files.
+
+Do not hardcode interface strings inside learning components.
+
+Curriculum content should reference translations using stable IDs.
+
+Example concept:
+
+A single Arabic vocabulary item should contain:
+
+- Arabic word.
+- Arabic diacritics.
+- English translation.
+- French translation.
+- Spanish translation.
+
+The same applies to lesson explanations and exercise feedback.
+
+Allow the learner to change the interface language without losing progress.
+
+Ensure correct RTL/LTR switching.
+
+Do not duplicate the entire curriculum for each native language.
+
+---
+
+20. Local-First Storage and Data Safety
+
+Preserve IndexedDB as the main learning-data storage system.
+
+Support:
+
+- User profile.
+- Learning preferences.
+- Curriculum progress.
+- Lesson sessions.
+- Vocabulary.
+- Review schedules.
+- Bookmarks.
+- Reading history.
+- Listening history.
+- Conversation history.
+- Writing history.
+- Mistake notebook.
+- Cached audio metadata.
+- Cached image metadata.
+- AI-generated content.
+
+Improve backup and restore.
+
+Requirements:
+
+- Versioned backup format.
+- Schema validation.
+- Import preview.
+- Merge and replace modes.
+- Duplicate detection.
+- Full restoration of all supported tables.
+- Safe handling of corrupted backups.
+- No silent data loss.
+
+Do not delete existing user learning data when removing the English learning track.
+
+Provide a migration that preserves relevant Arabic progress, vocabulary, and history.
+
+If old English-specific records exist, handle them explicitly and safely instead of silently deleting them.
+
+---
+
+21. Technical Architecture
+
+Separate the project into clear domains:
+
+- Curriculum.
+- Vocabulary.
+- Images.
+- Audio.
+- Translation.
+- AI.
+- Assessment.
+- Learning Engine.
+- Reading.
+- Pronunciation.
+- Writing.
+- Persistence.
+- Internationalization.
+
+Create reusable services and provider interfaces.
+
+Avoid putting all educational logic inside React components.
+
+Use TypeScript strictly.
+
+Use Zod for important runtime validation.
+
+Keep components reusable and focused.
+
+Add unit and integration tests for critical educational logic.
+
+---
+
+22. Implementation Phases
+
+Do not attempt to implement everything in one uncontrolled change.
+
+Work in the following phases.
+
+Phase 1: Product Cleanup and Architecture
+
+- Remove English as a target learning language.
+- Preserve English as an optional interface language.
+- Prepare French and Spanish localization architecture.
+- Audit existing routes and components.
+- Clean obsolete learning-direction logic.
+- Preserve existing user data.
+- Fix navigation and onboarding.
+- Verify current backup and restore functionality.
+- Add migration tests.
+
+Phase 2: Curriculum Architecture
+
+- Design the Arabic curriculum from Pre-A1 to C2.
+- Organize levels, units, lessons, and prerequisites.
+- Define measurable learning objectives.
+- Improve curriculum data structures.
+- Add curriculum validation tests.
+- Expand Arabic content carefully.
+
+Phase 3: Lesson Experience and Learning Engine
+
+- Redesign the lesson viewer.
+- Save partial lesson progress.
+- Add structured lesson sections.
+- Improve exercises and explanations.
+- Build mastery tracking.
+- Improve personalized recommendations.
+- Add adaptive review sessions.
+
+Phase 4: Vocabulary Images and Audio
+
+- Implement Openverse image provider.
+- Add optional Unsplash integration.
+- Create image metadata and attribution storage.
+- Build vocabulary image cards.
+- Implement browser speech synthesis.
+- Add optional TTS providers.
+- Add audio caching.
+- Integrate image and audio into AI-generated vocabulary.
+
+Phase 5: Arabic-Specific Learning Tools
+
+- Arabic Alphabet Lab.
+- Arabic Word Explorer.
+- Arabic Grammar Journey.
+- Pronunciation Lab.
+- Interactive Reading.
+- Writing Studio.
+
+Phase 6: AI Tutor
+
+- Improve AI prompts.
+- Add structured outputs.
+- Add content validation.
+- Add guided conversations.
+- Add contextual vocabulary explanations.
+- Add writing corrections.
+- Add personalized exercises.
+- Improve server-side security.
+
+Phase 7: UX and Visual Refinement
+
+- Improve dashboard.
+- Improve lesson visuals.
+- Improve vocabulary cards.
+- Add educational illustrations.
+- Improve mobile experience.
+- Improve RTL and localization.
+- Refine loading, error, and empty states.
+
+Phase 8: Quality Assurance
+
+- Run TypeScript checks.
+- Run linting.
+- Run unit tests.
+- Run integration tests.
+- Test backup and restore.
+- Test local-first behavior.
+- Test offline functionality.
+- Test Arabic text rendering.
+- Test RTL/LTR switching.
+- Test French and Spanish interface selection.
+- Test mobile layouts.
+- Test image provider failures.
+- Test audio provider failures.
+- Verify no broken navigation.
+- Verify no nonfunctional buttons.
+
+---
+
+23. Strict Development Rules
+
+1. Do not rebuild the project from scratch.
+2. Do not migrate to another framework without a real technical reason.
+3. Do not reintroduce English as a target learning language.
+4. Do not remove useful existing Arabic functionality.
+5. Do not lose existing user data.
+6. Do not create fake educational content.
+7. Do not invent Arabic grammar or linguistic information.
+8. Do not use images without checking their licensing requirements.
+9. Do not expose API keys in client-side code.
+10. Do not require paid APIs for essential learning.
+11. Do not make AI mandatory.
+12. Do not create nonfunctional UI controls.
+13. Do not implement all phases in one uncontrolled code change.
+14. Do not claim a feature is complete without testing it.
+15. Keep the application usable offline wherever technically possible.
+16. Maintain accessibility and responsive design.
+17. Preserve Arabic diacritics and correct RTL behavior.
+18. Keep educational content separate from interface translations.
+
+---
+
+24. Expected Deliverables
+
+Before implementation:
+
+1. Inspect the complete existing repository.
+2. Identify obsolete English-learning dependencies.
+3. Identify existing functionality worth preserving.
+4. Produce a concise technical audit.
+5. Produce a migration plan.
+6. Produce the proposed Arabic curriculum architecture.
+7. Identify the files and components that need modification.
+
+Then implement the work phase by phase.
+
+After each phase:
+
+- Summarize what changed.
+- List modified files.
+- Explain architectural decisions.
+- Report tests executed.
+- Report failures and unresolved issues.
+- Identify the next phase.
+
+Do not mark unfinished functionality as complete.
+
+Final Product Vision
+
+Bayān should become a complete Arabic-learning platform for people whose native languages are English, French, or Spanish.
+
+It should help absolute beginners learn the Arabic alphabet, recognize sounds, read words, understand grammar, build vocabulary, listen, speak, write, and communicate confidently.
+
+The platform must combine:
+
+- A structured and reliable Arabic curriculum.
+- Visual vocabulary learning.
+- Arabic audio and pronunciation.
+- Interactive reading.
+- Practical exercises.
+- Adaptive learning.
+- Personalized AI assistance.
+- Local-first progress tracking.
+
+The central principle:
+
+Teach learners to understand, remember, and actually use Arabic, not simply complete lessons and collect points.
+
+Start with Phase 1. Do not skip the audit, do not make destructive changes, and do not move to the next phase until the current phase has been implemented and verified.

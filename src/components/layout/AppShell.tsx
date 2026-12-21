@@ -25,7 +25,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { UI_COPY } from '../../config/i18n';
+import { INTERFACE_LANGUAGES, UI_COPY } from '../../config/i18n';
 import { useOnlineStatus } from '../../hooks/usePWA';
 import { isWordDueForReview } from '../../lib/spaced-repetition/sm2';
 import { useAppStore } from '../../stores/useAppStore';
@@ -42,16 +42,14 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   const navigate = useAppStore((s) => s.navigate);
   const profile = useAppStore((s) => s.profile);
   const vocabulary = useAppStore((s) => s.vocabulary);
-  const switchDirection = useAppStore((s) => s.switchDirection);
   const isOnline = useOnlineStatus();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const uiLang = profile?.nativeLanguage ?? 'en';
-  const direction = profile?.learningDirection ?? 'en-to-ar';
-  const isAr = uiLang === 'ar';
   const copy = UI_COPY[uiLang];
-  const dueCount = vocabulary.filter((v) => v.direction === direction && isWordDueForReview(v)).length;
+  const langMeta = INTERFACE_LANGUAGES[uiLang];
+  const dueCount = vocabulary.filter((v) => isWordDueForReview(v)).length;
 
   const learnNav: { id: RouteId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { id: 'dashboard', label: copy.nav.dashboard, icon: Home },
@@ -81,8 +79,6 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     { id: 'reading', label: copy.nav.reading, icon: BookOpen },
   ];
 
-  const nextDirection = direction === 'en-to-ar' ? 'ar-to-en' : 'en-to-ar';
-
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, id: RouteId) => {
     e.preventDefault();
     setMobileMenuOpen(false);
@@ -91,39 +87,31 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
 
   const sidebar = (
     <Sidebar
-      label={isAr ? 'القائمة الرئيسية' : 'Primary navigation'}
+      label={uiLang === 'ar' ? 'القائمة الرئيسية' : 'Primary navigation'}
       brand={
         <SidebarBrand
           href="#dashboard"
           onClick={(e) => handleNavClick(e, 'dashboard')}
           mark={<BayanLogoMark className="w-6 h-6" />}
           name={copy.brandName}
-          sub={
-            direction === 'en-to-ar'
-              ? `Arabic · ${profile?.currentLevel ?? 'A0'}`
-              : `الإنجليزية · ${profile?.currentLevel ?? 'A0'}`
-          }
+          sub={`${copy.targetLabel} · ${profile?.currentLevel ?? 'A0'}`}
         />
       }
       bottom={
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => switchDirection(nextDirection)}
+            onClick={() => navigate('settings')}
             className="ins-btn ins-btn--secondary ins-btn--sm ins-btn--full justify-between"
           >
-            <span className="truncate">
-              {direction === 'en-to-ar' ? 'Arabic Path' : 'مسار الإنجليزية'}
-            </span>
-            <span className="text-[var(--brand)] font-semibold shrink-0">
-              {direction === 'en-to-ar' ? '→ EN' : '← AR'}
-            </span>
+            <span className="truncate">{copy.common.interfaceLanguage}</span>
+            <span className="text-[var(--brand)] font-semibold shrink-0 uppercase">{langMeta.code}</span>
           </button>
           <PWAInstallButton className="w-full justify-center" />
         </div>
       }
     >
-      <SidebarGroup label={isAr ? 'التعلّم' : 'Learn'}>
+      <SidebarGroup label={copy.groups.learn}>
         {learnNav.map((item) => {
           const Icon = item.icon;
           const active = route === item.id || (item.id === 'path' && route === 'lesson');
@@ -142,7 +130,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         })}
       </SidebarGroup>
 
-      <SidebarGroup label={isAr ? 'الممارسة' : 'Practice'}>
+      <SidebarGroup label={copy.groups.practice}>
         {practiceNav.map((item) => {
           const Icon = item.icon;
           const active = route === item.id;
@@ -160,7 +148,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         })}
       </SidebarGroup>
 
-      <SidebarGroup label={isAr ? 'المتابعة' : 'Workspace'}>
+      <SidebarGroup label={copy.groups.workspace}>
         {trackNav.map((item) => {
           const Icon = item.icon;
           const active = route === item.id;
@@ -203,26 +191,20 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <TopbarTitle
             className="hidden lg:flex"
             title={currentTitle}
-            sub={
-              direction === 'en-to-ar'
-                ? `Modern Standard Arabic · ${profile?.currentLevel ?? 'A0'}`
-                : `اللغة الإنجليزية · ${profile?.currentLevel ?? 'A0'}`
-            }
+            sub={`${copy.targetLabel} · ${profile?.currentLevel ?? 'A0'}`}
           />
         </>
       }
       end={
-        <>
-          <Island
-            as="button"
-            onClick={() => navigate('search')}
-            aria-label={copy.nav.search}
-            className="cursor-pointer gap-2 px-3 text-xs font-medium min-h-[38px]"
-          >
-            <Search className="w-4 h-4" />
-            <span className="hidden sm:inline">{copy.nav.search}</span>
-          </Island>
-        </>
+        <Island
+          as="button"
+          onClick={() => navigate('search')}
+          aria-label={copy.nav.search}
+          className="cursor-pointer gap-2 px-3 text-xs font-medium min-h-[38px]"
+        >
+          <Search className="w-4 h-4" />
+          <span className="hidden sm:inline">{copy.nav.search}</span>
+        </Island>
       }
     />
   );
@@ -275,7 +257,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <span className="bayan-mobile-tab-ico">
             {mobileMenuOpen ? <X className="w-[22px] h-[22px]" /> : <Menu className="w-[22px] h-[22px]" />}
           </span>
-          <span className="bayan-mobile-tab-label">{isAr ? 'المزيد' : 'More'}</span>
+          <span className="bayan-mobile-tab-label">{copy.nav.more}</span>
         </button>
       </nav>
 
@@ -291,14 +273,12 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
           <div className="relative z-10 rounded-t-3xl bg-[var(--surface-solid)] border-t border-[var(--border)] px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] max-h-[82vh] overflow-y-auto space-y-4">
             <div className="w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto" aria-hidden="true" />
             <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-sm text-[var(--ink)]">
-                {isAr ? 'جميع الأقسام' : 'All sections'}
-              </span>
+              <span className="font-semibold text-sm text-[var(--ink)]">{copy.common.allSections}</span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 className="ins-close ins-close--sm"
-                aria-label={isAr ? 'إغلاق' : 'Close'}
+                aria-label={copy.common.close}
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -328,11 +308,11 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  switchDirection(nextDirection);
+                  navigate('settings');
                 }}
                 className="ins-btn ins-btn--secondary ins-btn--sm flex-1"
               >
-                {direction === 'en-to-ar' ? 'Switch → EN' : 'تبديل ← AR'}
+                {copy.common.interfaceLanguage}: {langMeta.code.toUpperCase()}
               </button>
               <PWAInstallButton className="flex-1 justify-center" />
             </div>

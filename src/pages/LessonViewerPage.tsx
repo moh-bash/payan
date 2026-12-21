@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Bookmark, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { resolveLocalizedText, UI_COPY } from '../config/i18n';
 import { getLessonById, getVocabById } from '../data';
 import { computeLessonScore } from '../lib/exercises/scoring';
 import { useAppStore } from '../stores/useAppStore';
@@ -18,6 +19,7 @@ export const LessonViewerPage: React.FC = () => {
   const lesson = useMemo(() => getLessonById(activeLessonId), [activeLessonId]);
   const uiLang = profile?.nativeLanguage ?? 'en';
   const isAr = uiLang === 'ar';
+  const copy = UI_COPY[uiLang];
 
   const [stepIdx, setStepIdx] = useState(0);
   const [exerciseResults, setExerciseResults] = useState<Record<string, boolean>>({});
@@ -62,15 +64,11 @@ export const LessonViewerPage: React.FC = () => {
   const correctCount = Object.values(exerciseResults).filter(Boolean).length;
   const currentScore = computeLessonScore(exerciseIds, exerciseResults);
 
+  const lessonTitle = resolveLocalizedText(lesson.title, uiLang);
+
   const handleComplete = async () => {
     const mins = Math.max(1, Math.round((Date.now() - startedAt) / 60000));
-    await recordLessonCompletion(
-      lesson.id,
-      isAr ? lesson.title.ar : lesson.title.en,
-      currentScore,
-      lesson.xpReward,
-      mins
-    );
+    await recordLessonCompletion(lesson.id, lessonTitle, currentScore, lesson.xpReward, mins);
     setFinished(true);
   };
 
@@ -82,8 +80,8 @@ export const LessonViewerPage: React.FC = () => {
     }
   };
 
-  const targetLang: 'ar' | 'en' = lesson.direction === 'en-to-ar' ? 'ar' : 'en';
-  const ttsLang = targetLang === 'ar' ? 'ar-SA' : 'en-US';
+  const targetLang = 'ar' as const;
+  const ttsLang = 'ar-SA' as const;
 
   if (finished) {
     const score = currentScore;
@@ -94,7 +92,7 @@ export const LessonViewerPage: React.FC = () => {
           {isAr ? 'أحسنت! أتممت الدرس' : 'Lesson complete'}
         </h1>
         <p className="text-sm text-[var(--ink-secondary)] max-w-md mx-auto leading-relaxed">
-          {isAr ? lesson.summary.ar : lesson.summary.en}
+          {resolveLocalizedText(lesson.summary, uiLang)}
         </p>
         <div className="flex items-center justify-center gap-6 py-4 border-y border-[var(--border)] font-mono-data">
           <div>
@@ -145,16 +143,14 @@ export const LessonViewerPage: React.FC = () => {
         </button>
 
         <div className="flex items-center gap-2">
-          {targetLang === 'ar' && (
-            <button
-              type="button"
-              onClick={() => setShowTashkeel((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              {showTashkeel ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>{isAr ? 'التشكيل' : 'Diacritics'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowTashkeel((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] cursor-pointer"
+          >
+            {showTashkeel ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            <span>{copy.common.showDiacritics}</span>
+          </button>
           <span className="font-mono-data text-xs text-[var(--ink-muted)]">
             {stepIdx + 1} / {totalSteps}
           </span>
@@ -173,7 +169,7 @@ export const LessonViewerPage: React.FC = () => {
       <div className="flex items-center gap-3">
         <SceneIllustration scene={lesson.illustrationKey} className="w-10 h-10 shrink-0" />
         <p className="text-xs sm:text-sm font-medium text-[var(--ink-secondary)]">
-          {isAr ? lesson.title.ar : lesson.title.en} · {lesson.level}
+          {lessonTitle} · {lesson.level}
           {answeredCount > 0 ? ` · ${correctCount}/${answeredCount}` : ''}
         </p>
       </div>
@@ -183,10 +179,10 @@ export const LessonViewerPage: React.FC = () => {
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-7 space-y-5">
           <div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[var(--ink)]">
-              {isAr ? currentSection.title.ar : currentSection.title.en}
+              {resolveLocalizedText(currentSection.title, uiLang)}
             </h2>
             <p className="mt-2 text-sm sm:text-base text-[var(--ink-secondary)] leading-relaxed">
-              {isAr ? currentSection.body.ar : currentSection.body.en}
+              {resolveLocalizedText(currentSection.body, uiLang)}
             </p>
           </div>
 
@@ -197,7 +193,7 @@ export const LessonViewerPage: React.FC = () => {
               </p>
               <ul className="space-y-1.5 text-sm text-[var(--ink-secondary)]">
                 {lesson.objectives.map((o, i) => (
-                  <li key={i}>• {isAr ? o.ar : o.en}</li>
+                  <li key={i}>• {resolveLocalizedText(o, uiLang)}</li>
                 ))}
               </ul>
             </div>
@@ -206,7 +202,7 @@ export const LessonViewerPage: React.FC = () => {
           {currentSection.tip && (
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-warm)] p-4 text-sm text-[var(--ink)]">
               <strong className="font-semibold">{isAr ? 'ملاحظة مهمة: ' : 'Key tip: '}</strong>
-              {isAr ? currentSection.tip.ar : currentSection.tip.en}
+              {resolveLocalizedText(currentSection.tip, uiLang)}
             </div>
           )}
 
@@ -221,10 +217,8 @@ export const LessonViewerPage: React.FC = () => {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <span
-                        dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                        className={`w-12 h-12 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-2xl font-bold text-[var(--ink)] ${
-                          targetLang === 'ar' ? 'font-arabic' : 'font-display'
-                        }`}
+                        dir="rtl"
+                        className="w-12 h-12 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-2xl font-bold text-[var(--ink)] font-arabic"
                       >
                         {card.letter}
                       </span>
@@ -236,13 +230,13 @@ export const LessonViewerPage: React.FC = () => {
                     <AudioButton text={card.exampleWord} lang={ttsLang} />
                   </div>
                   <div className="grid grid-cols-4 gap-1 text-center text-xs bg-[var(--surface)] rounded-lg p-2 border border-[var(--border)]">
-                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Init</span><span className={targetLang === 'ar' ? 'font-arabic text-base' : ''}>{card.initial}</span></div>
-                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Med</span><span className={targetLang === 'ar' ? 'font-arabic text-base' : ''}>{card.medial}</span></div>
-                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Fin</span><span className={targetLang === 'ar' ? 'font-arabic text-base' : ''}>{card.final}</span></div>
+                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Init</span><span className="font-arabic text-base">{card.initial}</span></div>
+                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Med</span><span className="font-arabic text-base">{card.medial}</span></div>
+                    <div><span className="block text-[10px] text-[var(--ink-muted)]">Fin</span><span className="font-arabic text-base">{card.final}</span></div>
                     <div><span className="block text-[10px] text-[var(--ink-muted)]">Join</span><span className="font-mono-data">{card.connectsLeft ? '↔' : '←'}</span></div>
                   </div>
                   <p className="text-xs text-[var(--ink-secondary)]">
-                    <strong className={targetLang === 'ar' ? 'font-arabic text-sm' : ''}>{card.exampleWord}</strong> ({card.exampleTranslit}) — {card.exampleMeaning}
+                    <strong className="font-arabic text-sm">{card.exampleWord}</strong> ({card.exampleTranslit}) — {card.exampleMeaning}
                   </p>
                   <p className="text-xs text-[var(--ink-muted)] leading-relaxed">{card.articulationTip}</p>
                 </div>
@@ -264,8 +258,8 @@ export const LessonViewerPage: React.FC = () => {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <span
-                          dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                          className={`text-xl font-bold text-[var(--ink)] ${targetLang === 'ar' ? 'font-arabic' : 'font-display'}`}
+                          dir="rtl"
+                          className="text-xl font-bold text-[var(--ink)] font-arabic"
                         >
                           {v.word}
                         </span>
@@ -276,7 +270,7 @@ export const LessonViewerPage: React.FC = () => {
                         {v.pronunciation} {v.ipa ? `· ${v.ipa}` : ''}
                       </p>
                       <p className="mt-2 text-xs text-[var(--ink-secondary)]">
-                        <span className={targetLang === 'ar' ? 'font-arabic' : ''}>{v.exampleSentence}</span>
+                        <span className="font-arabic text-sm">{v.exampleSentence}</span>
                         <br />
                         <span className="text-[var(--ink-muted)]">{v.exampleTranslation}</span>
                       </p>
@@ -287,7 +281,7 @@ export const LessonViewerPage: React.FC = () => {
                       className="inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] cursor-pointer"
                     >
                       <Bookmark className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'حفظ للمراجعة' : 'Save to deck'}</span>
+                      <span>{copy.common.save}</span>
                     </button>
                   </div>
                 );
@@ -300,7 +294,7 @@ export const LessonViewerPage: React.FC = () => {
             <div className="space-y-4">
               <div className="rounded-lg bg-[var(--surface-warm)] p-4">
                 <p className="text-xs font-medium text-[var(--ink-muted)]">
-                  {isAr ? currentSection.grammarPoint.title.ar : currentSection.grammarPoint.title.en}
+                  {resolveLocalizedText(currentSection.grammarPoint.title, uiLang)}
                 </p>
                 <p className="mt-2 font-mono-data text-sm sm:text-base font-medium text-[var(--ink)]">
                   {currentSection.grammarPoint.rule}
@@ -311,8 +305,8 @@ export const LessonViewerPage: React.FC = () => {
                   <div key={i} className="py-3 flex items-center justify-between gap-4">
                     <div>
                       <p
-                        dir={targetLang === 'ar' ? 'rtl' : 'ltr'}
-                        className={`text-base font-semibold text-[var(--ink)] ${targetLang === 'ar' ? 'font-arabic' : ''}`}
+                        dir="rtl"
+                        className="text-base font-semibold text-[var(--ink)] font-arabic"
                       >
                         {ex.target}
                       </p>
@@ -327,7 +321,7 @@ export const LessonViewerPage: React.FC = () => {
               {currentSection.grammarPoint.commonMistake && (
                 <p className="text-xs text-[var(--warning)] bg-[var(--warning-soft)] p-3.5 rounded-lg">
                   <strong>{isAr ? 'تنبيه شائع: ' : 'Common mistake: '}</strong>
-                  {isAr ? currentSection.grammarPoint.commonMistake.ar : currentSection.grammarPoint.commonMistake.en}
+                  {resolveLocalizedText(currentSection.grammarPoint.commonMistake, uiLang)}
                 </p>
               )}
             </div>
@@ -360,16 +354,16 @@ export const LessonViewerPage: React.FC = () => {
             <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-5 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs text-[var(--ink-muted)]">
-                  {isAr ? 'اضغط على أي كلمة لمعرفة معناها' : 'Click any word to inspect its translation'}
+                  {copy.common.clickAnyWord}
                 </p>
                 <div className="flex gap-1.5">
-                  <AudioButton text={currentSection.passage.audioText ?? currentSection.passage.text} lang={ttsLang} label={isAr ? 'استماع' : 'Listen'} />
+                  <AudioButton text={currentSection.passage.audioText ?? currentSection.passage.text} lang={ttsLang} label={copy.common.listen} />
                   <button
                     type="button"
                     onClick={() => setShowTranslation((v) => !v)}
                     className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-secondary)] cursor-pointer"
                   >
-                    {showTranslation ? (isAr ? 'إخفاء الترجمة' : 'Hide') : (isAr ? 'ترجمة' : 'Translate')}
+                    {showTranslation ? copy.common.hideTranslation : copy.common.showTranslation}
                   </button>
                 </div>
               </div>
@@ -396,7 +390,6 @@ export const LessonViewerPage: React.FC = () => {
           uiLang={uiLang}
           onAnswered={(ok) => {
             setExerciseResults((prev) => {
-              // Record the first attempt per unique exercise so navigating back or retrying cannot inflate score
               if (currentExercise.id in prev) return prev;
               return { ...prev, [currentExercise.id]: ok };
             });
@@ -412,7 +405,7 @@ export const LessonViewerPage: React.FC = () => {
           onClick={() => setStepIdx((i) => Math.max(0, i - 1))}
           className="px-4 py-2.5 rounded-lg border border-[var(--border)] text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)] disabled:opacity-40 cursor-pointer"
         >
-          {isAr ? 'السابق' : 'Previous'}
+          {copy.common.previous}
         </button>
 
         <button
@@ -421,9 +414,7 @@ export const LessonViewerPage: React.FC = () => {
           className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold hover:bg-[var(--accent-hover)] cursor-pointer"
         >
           <span>
-            {stepIdx + 1 === totalSteps
-              ? isAr ? 'إنهاء الدرس' : 'Complete Lesson'
-              : isAr ? 'متابعة' : 'Continue'}
+            {stepIdx + 1 === totalSteps ? copy.common.finish : copy.common.next}
           </span>
           <ArrowRight className="w-4 h-4 rtl:rotate-180" />
         </button>

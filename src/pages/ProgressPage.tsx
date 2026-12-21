@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Badge, Card, PageHead, Panel, Progress, Stat } from '@insiyab/react';
 import { Award, BookOpen, CheckCircle2, GraduationCap, MessageSquare, Sparkles } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { getInterfaceLocale, UI_COPY } from '../config/i18n';
 import { ALL_LESSONS } from '../data';
 import { formatLocalDate } from '../lib/utilities/tokenize';
 import { useAppStore } from '../stores/useAppStore';
@@ -16,6 +17,8 @@ export const ProgressPage: React.FC = () => {
 
   const uiLang = profile?.nativeLanguage ?? 'en';
   const isAr = uiLang === 'ar';
+  const copy = UI_COPY[uiLang];
+  const locale = getInterfaceLocale(uiLang);
 
   const completedLessons = Object.values(lessonProgress).filter((p) => p.completed).length;
   const masteredWords = vocabulary.filter((v) => v.status === 'mastered').length;
@@ -27,39 +30,39 @@ export const ProgressPage: React.FC = () => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000);
       const key = formatLocalDate(d);
-      const label = d.toLocaleDateString(isAr ? 'ar' : 'en', { weekday: 'short' });
+      const label = d.toLocaleDateString(locale, { weekday: 'short' });
       const xp = activityLogs.filter((l) => l.date === key).reduce((s, l) => s + l.xpEarned, 0);
       out.push({ day: label, xp });
     }
     return out;
-  }, [activityLogs, isAr]);
+  }, [activityLogs, locale]);
 
   const achievements = [
     {
       id: 'first-lesson',
       title: isAr ? 'الدرس الأول' : 'First Lesson',
-      desc: isAr ? 'أكمل أول درس منظم' : 'Complete your first structured lesson',
+      desc: isAr ? 'أكمل أول درس عربي منظم' : 'Complete your first Arabic lesson',
       progress: completedLessons,
       target: 1,
     },
     {
       id: 'ten-words',
       title: isAr ? 'بناء الحصيلة' : 'Word Collector',
-      desc: isAr ? 'احفظ 10 كلمات في مفرداتك' : 'Save 10 words to your vocabulary deck',
+      desc: isAr ? 'احفظ 10 كلمات عربية في مفرداتك' : 'Save 10 Arabic words to your deck',
       progress: vocabulary.length,
       target: 10,
     },
     {
       id: 'first-reading',
       title: isAr ? 'قارئ نشط' : 'First Reading',
-      desc: isAr ? 'أكمل نصاً قرائياً مع أسئلة الفهم' : 'Finish a reading comprehension passage',
+      desc: isAr ? 'أكمل نصاً قرائياً عربياً مع أسئلة الفهم' : 'Finish an Arabic reading passage',
       progress: readingsDone,
       target: 1,
     },
     {
       id: 'first-convo',
       title: isAr ? 'أول محادثة' : 'First Dialogue',
-      desc: isAr ? 'أتمم موقفاً حوارياً واقعياً' : 'Complete a role-play conversation',
+      desc: isAr ? 'أتمم موقفاً حوارياً عربياً' : 'Complete an Arabic role-play conversation',
       progress: convosDone,
       target: 1,
     },
@@ -75,8 +78,8 @@ export const ProgressPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHead
-        eyebrow={isAr ? 'بيانات حقيقية محفوظة محلياً على جهازك' : 'Real learning metrics stored locally on your device'}
-        title={isAr ? 'التقدم والإنجازات' : 'Progress & Analytics'}
+        eyebrow={`${copy.targetLabel} · ${isAr ? 'بيانات حقيقية محفوظة محلياً' : 'Local learning metrics'}`}
+        title={copy.nav.progress}
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
